@@ -425,7 +425,7 @@ function ProjectCard({ project }: { project: ProjectList }) {
         {/* CTA */}
         <Link
           href={`/erp/projects/${project.id}`}
-          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border-1 border-slate-300 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors"
+          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border-1 border-[#3D5166] text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors"
         >
           Ver proyecto
           <ChevronRight size={11} />
