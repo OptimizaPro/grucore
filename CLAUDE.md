@@ -59,12 +59,12 @@ Grucore/
 - `projects.PaymentMilestone` → has MilestoneApproval + MilestoneEvidence
 
 ## Dev commands
-| Command | Action |
-|---|---|
-| `make up` | Start all services |
-| `make migrate` | Make + apply migrations |
-| `make superuser` | Create Django superuser |
-| `make logs` | Tail all logs |
+| Command              | Action                           |
+|----------------------|----------------------------------|
+| `make up`            | Start all services               |
+| `make migrate`       | Make + apply migrations          |
+| `make superuser`     | Create Django superuser          |
+| `make logs`          | Tail all logs                    |
 | `make collectstatic` | Sync static files to STATIC_ROOT |
 
 ## Static files (dev)

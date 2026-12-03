@@ -5,6 +5,8 @@
 
 # ─── Credenciales locales ─────────────────────────────────────────────────────
 backend/credenciales.txt
+backend/credenciales.txt*
+frontend/.env.railway
 
 # ─── Supabase CLI ─────────────────────────────────────────────────────────────
 supabase/.temp/

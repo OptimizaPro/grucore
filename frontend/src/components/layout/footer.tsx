@@ -9,13 +9,13 @@ export async function Footer() {
   const brand = await fetchCompanySettings()
 
   const logoSrc   = brand.logo_url ?? '/Grucore-white.png'
-  const phone     = brand.phone     || '+502 2000-0000'
-  const email     = brand.email     || 'info@grucore.com'
+  const phone     = brand.phone     || '+502 5712-2606'
+  const email     = brand.email     || 'soluciones@grucore.com'
   const address   = brand.address   || 'Ciudad de Guatemala, Guatemala'
-  const desc      = brand.description || 'Empresa guatemalteca de construcción y remodelación premium. Más de 10 años construyendo espacios que perduran.'
-  const whatsapp  = brand.whatsapp  || '50220000000'
-  const instagram = brand.instagram || 'https://instagram.com/grucore'
-  const linkedin  = brand.linkedin  || 'https://linkedin.com/company/grucore'
+  const desc      = brand.description || 'Empresa guatemalteca de construcción y remodelación premium. Construyendo espacios que perduran.'
+  const whatsapp  = brand.whatsapp  || '50257122606'
+  const instagram = brand.instagram || 'https://instagram.com/grucoregt'
+  const linkedin  = brand.linkedin  || 'https://linkedin.com/company/grucore/'
   const facebook  = brand.facebook  || ''
 
   return (

@@ -4,16 +4,16 @@
 
 ## Checklist de implementación
 
-| # | Elemento | Estado | Archivo |
-|---|---|---|---|
-| 1 | `sitemap.xml` con hreflang es/en | ✅ | `app/sitemap.ts` |
-| 2 | `robots.txt` con rutas privadas bloqueadas | ✅ | `app/robots.ts` |
-| 3 | Google Search Console verificado + sitemap enviado | ✅ | — |
-| 4 | Schema `GeneralContractor` (Organization + LocalBusiness) | ✅ | `app/[locale]/layout.tsx` |
-| 5 | `llms.txt` para crawlers de IA | ✅ | `public/llms.txt` |
-| 6 | OpenGraph + Twitter cards + canonical en todas las páginas | ✅ | `lib/metadata.ts` |
-| 7 | Schema `Service` + `FAQPage` en páginas de servicio | ✅ | `app/[locale]/services/[slug]/page.tsx` |
-| 8 | OG Images dinámicas (páginas públicas + servicios) | ✅ | `app/[locale]/opengraph-image.tsx` |
+| # | Elemento                                                   | Estado | Archivo                                |
+|---|------------------------------------------------------------|--------|-----------------------------------------|
+| 1 | `sitemap.xml` con hreflang es/en                           |   ✅  | `app/sitemap.ts`                        |
+| 2 | `robots.txt` con rutas privadas bloqueadas                 |   ✅  | `app/robots.ts`                         |
+| 3 | Google Search Console verificado + sitemap enviado         |   ✅  | —                                       |
+| 4 | Schema `GeneralContractor` (Organization + LocalBusiness)  |   ✅  | `app/[locale]/layout.tsx`               |
+| 5 | `llms.txt` para crawlers de IA                             |   ✅  | `public/llms.txt`                       |
+| 6 | OpenGraph + Twitter cards + canonical en todas las páginas |   ✅  | `lib/metadata.ts`                       |
+| 7 | Schema `Service` + `FAQPage` en páginas de servicio        |   ✅  | `app/[locale]/services/[slug]/page.tsx` |
+| 8 | OG Images dinámicas (páginas públicas + servicios)         |   ✅  | `app/[locale]/opengraph-image.tsx`      |
 
 ---
 
@@ -224,8 +224,8 @@ O pegar cualquier URL en [opengraph.xyz](https://www.opengraph.xyz).
 
 ## Variables de entorno
 
-| Variable | Valor | Usado en |
-|---|---|---|
+| Variable               |         Valor         |                Usado en                                              |
+|------------------------|-----------------------|----------------------------------------------------------------------|
 | `NEXT_PUBLIC_SITE_URL` | `https://grucore.com` | `sitemap.ts`, `robots.ts`, `metadata.ts`, JSON-LD schemas, OG images |
 
 ### Actualizar en Railway
