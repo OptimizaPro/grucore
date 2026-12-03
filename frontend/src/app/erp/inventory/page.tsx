@@ -750,22 +750,22 @@ export default function ERPInventoryPage() {
                             ) : (
                               <div className="flex gap-1.5">
                                 <button onClick={() => setViewingProduct(product)} title="Ver detalle"
-                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/50 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors">
+                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/70 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors">
                                   <Eye size={11} />
                                 </button>
                                 <button onClick={() => openEditProduct(product)} title="Editar"
-                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/50 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors">
+                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/70 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors">
                                   <Pencil size={11} />
                                 </button>
                                 {!service && (
                                   <button onClick={() => { setMProduct(String(product.id)); setShowMovementForm(true); setShowProductForm(false) }} title="Registrar movimiento"
-                                    className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/50 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors">
+                                    className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/70 text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors">
                                     <RotateCcw size={11} />
                                   </button>
                                 )}
                                 <button onClick={() => setConfirmDeleteId(product.id)}
                                   title="Eliminar"
-                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/50 text-xs text-[#8A95A5] hover:border-red-500/40 hover:text-red-400 transition-colors">
+                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-100/70 text-xs text-[#8A95A5] hover:border-red-500/40 hover:text-red-400 transition-colors">
                                   <Trash2 size={11} />
                                 </button>
                               </div>
