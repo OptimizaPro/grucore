@@ -523,7 +523,7 @@ export default function ERPInventoryPage() {
                 { label: 'Movimientos recientes',value: movements.length,         color: '#FF6B35' },
                 { label: 'Categorías',           value: categories.length,        color: '#4A9E6B' },
               ].map(({ label, value, color }) => (
-                <div key={label} className="p-5 rounded-xl bg-[#1F2D3A] border border-slate-100">
+                <div key={label} className="p-5 rounded-xl bg-[#1F2D3A] border border-[#27384A]">
                   <p className="text-xs text-[#8A95A5] mb-3">{label}</p>
                   <p className="text-2xl font-semibold" style={{ fontFamily: 'Space Mono, monospace', color }}>
                     {value}
@@ -684,7 +684,7 @@ export default function ERPInventoryPage() {
                         return (
                           <div key={product.id} className={cn(
                             'p-5 rounded-xl bg-[#1F2D3A] border transition-colors',
-                            selectedIds.has(product.id) ? 'border-[#FF6B35]/50' : 'border-slate-100 hover:border-[#FF6B35]/30',
+                            selectedIds.has(product.id) ? 'border-[#FF6B35]/50' : 'border-[#27384A] hover:border-[#FF6B35]/30',
                           )}>
                             <div className="flex items-start justify-between mb-3">
                               <div className="flex items-center gap-2 min-w-0">
@@ -779,7 +779,7 @@ export default function ERPInventoryPage() {
                 ) : (
                   /* ── List view ── */
                   <>
-                    <div className="rounded-xl border border-slate-100 overflow-hidden">
+                    <div className="rounded-xl border border-[#27384A] overflow-hidden">
                       {/* Header row */}
                       <div className="hidden sm:grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-4 px-4 py-2 bg-[#131D28] text-[10px] text-[#8A95A5] uppercase tracking-wider font-medium">
                         <span>Producto</span>
@@ -903,7 +903,7 @@ export default function ERPInventoryPage() {
                     const isIn  = mv.movement_type === 'in'
                     const isAdj = mv.movement_type === 'adjustment'
                     return (
-                      <div key={mv.id} className="flex items-start gap-4 p-4 rounded-xl bg-[#1F2D3A] border border-slate-100">
+                      <div key={mv.id} className="flex items-start gap-4 p-4 rounded-xl bg-[#1F2D3A] border border-[#27384A]">
                         <div className={cn(
                           'w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5',
                           isIn ? 'bg-[#4A9E6B]/15' : isAdj ? 'bg-[#8A95A5]/15' : 'bg-red-500/15',
@@ -989,7 +989,7 @@ export default function ERPInventoryPage() {
                     {categories.map(cat => {
                       const productCount = products.filter(p => p.category === cat.id).length
                       return (
-                        <div key={cat.id} className="relative overflow-hidden rounded-xl bg-[#1F2D3A] border border-slate-100 hover:border-[#FF6B35]/30 transition-all group">
+                        <div key={cat.id} className="relative overflow-hidden rounded-xl bg-[#1F2D3A] border border-[#27384A] hover:border-[#FF6B35]/30 transition-all group">
                           {/* Left color accent */}
                           <div className="absolute left-0 top-0 bottom-0 w-1" style={{ background: cat.color }} />
 
