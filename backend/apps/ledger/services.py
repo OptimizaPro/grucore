@@ -1189,7 +1189,7 @@ class CashFlowForecastService:
             spi_qs = spi_qs.filter(purchase_order__project_id=self.project_id)
 
         for spi in spi_qs:
-            amount = spi.balance_gtq   # amount pending (not yet paid)
+            amount = spi.balance_due_gtq   # amount pending (not yet paid)
             if amount <= Decimal('0'):
                 continue
             if spi.due_date:

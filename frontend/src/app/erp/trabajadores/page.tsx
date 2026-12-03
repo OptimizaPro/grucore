@@ -191,7 +191,7 @@ function WorkerCard({ w, onSelect, onEdit, onDelete, confirmDeleteId, onConfirmD
       {/* View detail */}
       <button
         onClick={() => onSelect(w)}
-        className="w-full py-1.5 rounded-lg border border-[#27384A] text-[11px] text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors"
+        className="w-full py-1.5 rounded-lg border border-slate-100/50 text-[11px] text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors"
       >
         Ver ficha completa
       </button>

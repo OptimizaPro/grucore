@@ -118,7 +118,7 @@ class SupplierInvoiceSerializer(serializers.ModelSerializer):
     tax_amount_gtq    = serializers.ReadOnlyField()
     total_gtq         = serializers.ReadOnlyField()
     amount_paid_gtq   = serializers.ReadOnlyField()
-    balance_gtq       = serializers.ReadOnlyField()
+    balance_gtq       = serializers.ReadOnlyField(source='balance_due_gtq')
     is_overdue        = serializers.ReadOnlyField()
     number            = serializers.SerializerMethodField()
 
