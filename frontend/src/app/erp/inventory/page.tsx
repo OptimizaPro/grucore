@@ -467,7 +467,7 @@ export default function ERPInventoryPage() {
             <a
               href={getInventoryImportTemplate()}
               download
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#3D5166] text-[#8A95A5] text-xs font-medium hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-100 text-[#8A95A5] text-xs font-medium hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
               title="Descargar plantilla CSV"
             >
               <Download size={12} />
@@ -475,14 +475,14 @@ export default function ERPInventoryPage() {
             </a>
             <button
               onClick={() => { resetImport(); setShowImport(true) }}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#3D5166] text-[#8A95A5] text-xs font-medium hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-100 text-[#8A95A5] text-xs font-medium hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
             >
               <Upload size={12} />
               <span className="hidden sm:inline">Importar</span>
             </button>
             <button
               onClick={() => { setFormError(''); setShowMovementForm(true) }}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#3D5166] text-[#8A95A5] text-xs font-medium hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-100 text-[#8A95A5] text-xs font-medium hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
             >
               <RotateCcw size={12} />
               <span className="hidden sm:inline">Movimiento</span>
