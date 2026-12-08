@@ -26,8 +26,8 @@ _AVAILABLE_MODELS = [
     {
         'key':         ModelKey.FLUX_SCHNELL_HF,
         'label':       'FLUX.1-schnell — HuggingFace',
-        'is_free':     True,
-        'description': 'Modelo gratuito, ideal para testing. Requiere HUGGINGFACE_API_TOKEN.',
+        'is_free':     False,
+        'description': 'Rápido y económico. Requiere HUGGINGFACE_API_TOKEN con créditos (PRO o prepago).',
     },
     {
         'key':         ModelKey.DALLE3_OPENAI,

@@ -314,8 +314,13 @@ class BaseImageProvider(ABC):
 
 
 class HuggingFaceFluxSchnellProvider(BaseImageProvider):
-    """FLUX.1-schnell vía HuggingFace Inference Providers. Requiere HUGGINGFACE_API_TOKEN."""
-    _API_URL = 'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell'
+    """
+    FLUX.1-schnell vía HuggingFace Inference Providers, servido por fal-ai
+    (HuggingFace retiró el modelo de su proveedor propio 'hf-inference').
+    Requiere HUGGINGFACE_API_TOKEN con permiso de Inference y créditos
+    en la cuenta (HuggingFace PRO o créditos prepagados).
+    """
+    _API_URL = 'https://router.huggingface.co/fal-ai/fal-ai/flux/schnell'
 
     def _one(self, prompt, seed, reference):
         token = getattr(settings, 'HUGGINGFACE_API_TOKEN', '')
@@ -323,20 +328,26 @@ class HuggingFaceFluxSchnellProvider(BaseImageProvider):
             raise ValueError('HUGGINGFACE_API_TOKEN no está configurado en el servidor.')
         resp = requests.post(
             self._API_URL,
-            headers={'Authorization': f'Bearer {token}', 'Accept': 'image/jpeg'},
-            json={'inputs': prompt, 'parameters': {'seed': seed, 'width': 1280, 'height': 720}},
+            headers={'Authorization': f'Bearer {token}'},
+            json={
+                'prompt': prompt, 'image_size': 'landscape_16_9', 'seed': seed,
+                'num_images': 1, 'enable_safety_checker': True,
+            },
             timeout=120,
         )
-        if resp.status_code == 503:
-            raise RuntimeError('El modelo está cargando en HuggingFace, intenta en ~30 segundos.')
         if resp.status_code in (401, 403):
-            raise RuntimeError('HuggingFace rechazó el token (HUGGINGFACE_API_TOKEN inválido o sin permisos de Inference).')
+            raise RuntimeError('HuggingFace rechazó el token (HUGGINGFACE_API_TOKEN inválido o sin permiso "Make calls to Inference Providers").')
         if resp.status_code == 402:
-            raise RuntimeError('Se agotaron los créditos gratuitos de HuggingFace este mes.')
-        resp.raise_for_status()
-        if not resp.headers.get('Content-Type', '').startswith('image/'):
-            raise RuntimeError(f'Respuesta inesperada de HuggingFace: {resp.text[:200]}')
-        return save_image_bytes(resp.content, 'jpg')
+            raise RuntimeError(
+                'La cuenta de HuggingFace no tiene créditos para generar imágenes. '
+                'Activa HuggingFace PRO o compra créditos prepagados, o usa otro modelo (GPT Image / FLUX.1-pro).'
+            )
+        if not resp.ok:
+            raise RuntimeError(f'HuggingFace ({resp.status_code}): {resp.text[:200]}')
+        images = resp.json().get('images') or []
+        if not images:
+            raise RuntimeError('HuggingFace no devolvió imágenes.')
+        return _download_and_save(images[0]['url'])
 
 
 class OpenAIImageProvider(BaseImageProvider):

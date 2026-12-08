@@ -38,7 +38,7 @@ class SessionStatus(models.TextChoices):
 
 
 class ModelKey(models.TextChoices):
-    FLUX_SCHNELL_HF = 'flux_schnell_hf', 'FLUX.1-schnell — HuggingFace (Gratis)'
+    FLUX_SCHNELL_HF = 'flux_schnell_hf', 'FLUX.1-schnell — HuggingFace'
     DALLE3_OPENAI   = 'dalle3_openai',   'GPT Image — OpenAI'
     FLUX_PRO_FAL    = 'flux_pro_fal',    'FLUX.1-pro — fal.ai (Producción)'
 
