@@ -515,3 +515,6 @@ DEFAULT_FROM_EMAIL    = env('DEFAULT_FROM_EMAIL',  default='noreply@grucore.com'
 HUGGINGFACE_API_TOKEN = env('HUGGINGFACE_API_TOKEN', default='')
 OPENAI_API_KEY        = env('OPENAI_API_KEY',        default='')
 FAL_API_KEY           = env('FAL_API_KEY',           default='')
+OPENAI_IMAGE_MODEL    = env('OPENAI_IMAGE_MODEL',    default='gpt-image-1')
+# Sin worker de Celery (Railway actual) la generación corre en un hilo del backend
+DESIGN_STUDIO_USE_CELERY = env.bool('DESIGN_STUDIO_USE_CELERY', default=False)

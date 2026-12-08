@@ -1,5 +1,8 @@
 from django.db import models
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+
+MAX_DESIGNS = 3
 
 
 # ─── Choices ──────────────────────────────────────────────────────────────────
@@ -36,7 +39,7 @@ class SessionStatus(models.TextChoices):
 
 class ModelKey(models.TextChoices):
     FLUX_SCHNELL_HF = 'flux_schnell_hf', 'FLUX.1-schnell — HuggingFace (Gratis)'
-    DALLE3_OPENAI   = 'dalle3_openai',   'DALL·E 3 — OpenAI'
+    DALLE3_OPENAI   = 'dalle3_openai',   'GPT Image — OpenAI'
     FLUX_PRO_FAL    = 'flux_pro_fal',    'FLUX.1-pro — fal.ai (Producción)'
 
 
@@ -86,6 +89,18 @@ class DesignSession(models.Model):
         blank=True,
         verbose_name='Descripción adicional',
         help_text='Detalles extra para guiar la generación: materiales, ambientes, preferencias.',
+    )
+
+    features = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Características',
+        help_text='Características estructuradas (área, habitaciones, materiales, paleta, amenidades…).',
+    )
+    num_designs = models.PositiveSmallIntegerField(
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_DESIGNS)],
+        verbose_name='Número de diseños',
     )
 
     # ── AI model selection ────────────────────────────────────────────────────

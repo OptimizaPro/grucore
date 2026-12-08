@@ -57,10 +57,10 @@ class DesignSessionAdmin(CRUDActionsMixin, ModelAdmin):
     def renders_preview(self, obj):
         if not obj.renders:
             return '—'
-        from django.conf import settings
+        from django.core.files.storage import default_storage
         imgs = ''
         for path in obj.renders:
-            url = f'{settings.MEDIA_URL}{path}'
+            url = path if path.startswith('http') else default_storage.url(path)
             imgs += (
                 f'<a href="{url}" target="_blank">'
                 f'<img src="{url}" style="height:120px;width:auto;border-radius:8px;'
@@ -80,6 +80,8 @@ class DesignSessionAdmin(CRUDActionsMixin, ModelAdmin):
                 ('session_type', 'project_type'),
                 ('style', 'floors'),
                 'extra_description',
+                'features',
+                'num_designs',
             ),
         }),
         ('Modelo de IA', {

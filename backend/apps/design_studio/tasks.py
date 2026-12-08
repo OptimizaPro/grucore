@@ -1,14 +1,20 @@
+import logging
+import threading
+
 from celery import shared_task
+from django.conf import settings
+from django.db import close_old_connections
 
-from .models import DesignSession, SessionStatus
-from .services import get_provider, build_prompt
+from .models import DesignSession, SessionStatus, SessionType
+from .services import build_prompts, get_provider, read_input_image
+
+logger = logging.getLogger(__name__)
 
 
-@shared_task(bind=True, max_retries=1, default_retry_delay=15)
-def generate_renders_task(self, session_id: int) -> None:
+def run_generation(session_id: int) -> None:
     """
-    Celery task: build prompt → call AI provider → save render paths → update session.
-    The frontend polls GET /api/design-studio/sessions/{id}/ until status='completed'.
+    prompt → proveedor de IA → guarda rutas → actualiza la sesión.
+    El frontend consulta GET /api/design-studio/sessions/{id}/ hasta 'completed' o 'failed'.
     """
     try:
         session = DesignSession.objects.get(pk=session_id)
@@ -16,20 +22,47 @@ def generate_renders_task(self, session_id: int) -> None:
         return
 
     session.status = SessionStatus.GENERATING
-    session.save(update_fields=['status'])
+    session.save(update_fields=['status', 'updated_at'])
 
     try:
-        provider     = get_provider(session.model_key)
-        prompt       = build_prompt(session)
-        render_paths = provider.generate(prompt, n=3)
+        provider = get_provider(session.model_key)
+        base_prompt, prompts = build_prompts(session)
 
-        session.renders     = render_paths
-        session.prompt_used = prompt
+        references = None
+        if session.session_type == SessionType.REMODEL and session.input_images:
+            references = [read_input_image(p) for p in session.input_images]
+
+        session.prompt_used = base_prompt
+        session.renders     = provider.generate(prompts, reference_images=references)
         session.status      = SessionStatus.COMPLETED
-        session.save(update_fields=['renders', 'prompt_used', 'status', 'updated_at'])
+        session.error_message = ''
+        session.save(update_fields=['renders', 'prompt_used', 'status', 'error_message', 'updated_at'])
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — se reporta al usuario
+        logger.exception('Design Studio: falló la sesión %s', session_id)
         session.status        = SessionStatus.FAILED
-        session.error_message = str(exc)
+        session.error_message = str(exc)[:1000]
         session.save(update_fields=['status', 'error_message', 'updated_at'])
-        raise self.retry(exc=exc)
+
+
+@shared_task
+def generate_renders_task(session_id: int) -> None:
+    run_generation(session_id)
+
+
+def _run_in_thread(session_id: int) -> None:
+    try:
+        run_generation(session_id)
+    finally:
+        close_old_connections()
+
+
+def dispatch_generation(session_id: int) -> None:
+    """
+    Con DESIGN_STUDIO_USE_CELERY=True usa el worker de Celery; si no (por defecto,
+    p. ej. Railway sin worker) ejecuta la generación en un hilo en segundo plano.
+    """
+    if getattr(settings, 'DESIGN_STUDIO_USE_CELERY', False):
+        generate_renders_task.delay(session_id)
+    else:
+        threading.Thread(target=_run_in_thread, args=(session_id,), daemon=True).start()

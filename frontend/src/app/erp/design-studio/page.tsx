@@ -4,14 +4,14 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Sparkles, Menu, Loader2, AlertCircle, X, Upload,
   ImageIcon, RefreshCw, ChevronDown, Clock, CheckCircle2,
-  XCircle, ZoomIn, Info, Wand2,
+  XCircle, ZoomIn, Info, Wand2, SlidersHorizontal,
 } from 'lucide-react'
 import ERPSidebar from '@/components/erp/ERPSidebar'
 import ERPAvatar from '@/components/erp/ERPAvatar'
 import { toast } from 'sonner'
 import {
-  getDesignModels, generateDesign, getDesignSession, getDesignSessions,
-  type AvailableModel, type DesignSession,
+  getDesignModels, generateDesign, getDesignSession, getDesignSessions, getDesignOptions,
+  type AvailableModel, type DesignSession, type DesignOptions, type DesignFeatures, type DesignFeatureGroup,
   type SessionTypeValue, type ArchStyleValue, type ProjectTypeValue, type ModelKeyValue,
 } from '@/lib/api'
 
@@ -41,7 +41,64 @@ const PROJECT_TYPE_OPTIONS: { value: ProjectTypeValue; label: string }[] = [
 ]
 
 const POLL_INTERVAL_MS = 3000
-const MAX_POLL_ATTEMPTS = 40 // 2 minutes max
+const MAX_POLL_ATTEMPTS = 100 // ~5 min (el backend marca como fallida a los 10 min)
+
+// Qué características aplican a cada tipo de proyecto
+const NUMERIC_FIELDS: Record<SessionTypeValue, { key: 'area_m2' | 'bedrooms' | 'bathrooms' | 'garage'; label: string; placeholder: string; max: number }[]> = {
+  new_construction: [
+    { key: 'area_m2',   label: 'Área (m²)',    placeholder: '250', max: 20000 },
+    { key: 'bedrooms',  label: 'Habitaciones', placeholder: '3',   max: 20 },
+    { key: 'bathrooms', label: 'Baños',        placeholder: '2',   max: 20 },
+    { key: 'garage',    label: 'Garaje (autos)', placeholder: '2', max: 10 },
+  ],
+  remodel: [
+    { key: 'area_m2', label: 'Área (m²)', placeholder: '30', max: 20000 },
+  ],
+}
+
+const CHOICE_GROUPS: Record<SessionTypeValue, { group: DesignFeatureGroup; label: string; multi?: boolean }[]> = {
+  new_construction: [
+    { group: 'view',      label: 'Vista del render' },
+    { group: 'setting',   label: 'Entorno' },
+    { group: 'amenities', label: 'Amenidades', multi: true },
+    { group: 'materials', label: 'Materiales', multi: true },
+    { group: 'palette',   label: 'Paleta de color' },
+    { group: 'lighting',  label: 'Iluminación' },
+  ],
+  remodel: [
+    { group: 'space',     label: 'Espacio a remodelar' },
+    { group: 'materials', label: 'Materiales', multi: true },
+    { group: 'palette',   label: 'Paleta de color' },
+    { group: 'lighting',  label: 'Iluminación' },
+  ],
+}
+
+/** Deja solo las características que aplican al tipo de proyecto y que tienen valor. */
+function featuresFor(type: SessionTypeValue, f: DesignFeatures): DesignFeatures {
+  const out: Record<string, unknown> = {}
+  for (const { key } of NUMERIC_FIELDS[type]) if (f[key] != null) out[key] = f[key]
+  for (const { group } of CHOICE_GROUPS[type]) {
+    const v = f[group]
+    if (Array.isArray(v) ? v.length : v) out[group] = v
+  }
+  return out as DesignFeatures
+}
+
+function Chip({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-2.5 py-1 rounded-full border text-[11px] transition-colors ${
+        active
+          ? 'border-[#FF6B35] bg-[#FF6B35]/10 text-[#FF6B35]'
+          : 'border-[#2A3A4A] bg-[#1A2535] text-[#8A95A5] hover:text-[#F0EDE8] hover:border-[#3A4A5A]'
+      }`}
+    >
+      {label}
+    </button>
+  )
+}
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -103,9 +160,11 @@ function RendersGallery({ session }: { session: DesignSession }) {
           <Sparkles size={20} className="absolute inset-0 m-auto text-[#FF6B35]" />
         </div>
         <p className="text-[13px] text-[#8A95A5]">
-          {session.status === 'pending' ? 'Preparando la generación…' : 'Generando diseños con IA…'}
+          {session.status === 'pending'
+            ? 'Preparando la generación…'
+            : `Generando ${session.num_designs ?? 3} ${(session.num_designs ?? 3) === 1 ? 'diseño' : 'diseños'} con IA…`}
         </p>
-        <p className="text-[11px] text-[#4A5568]">Esto puede tardar entre 15 y 60 segundos</p>
+        <p className="text-[11px] text-[#8A95A5]">Esto puede tardar entre 15 segundos y 2 minutos</p>
       </div>
     )
   }
@@ -130,7 +189,9 @@ function RendersGallery({ session }: { session: DesignSession }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className={`grid grid-cols-1 gap-3 ${
+        session.renders_urls.length === 2 ? 'sm:grid-cols-2' : session.renders_urls.length >= 3 ? 'sm:grid-cols-3' : ''
+      }`}>
         {session.renders_urls.map((url, i) => (
           <div
             key={i}
@@ -176,7 +237,7 @@ function HistoryCard({ session, onClick }: { session: DesignSession; onClick: ()
           <img src={thumb} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <ImageIcon size={20} className="text-[#4A5568]" />
+            <ImageIcon size={20} className="text-[#8A95A5]" />
           </div>
         )}
         <div className="absolute top-2 right-2">
@@ -192,7 +253,7 @@ function HistoryCard({ session, onClick }: { session: DesignSession; onClick: ()
         <p className="text-[11px] text-[#8A95A5] mt-0.5">
           {session.session_type === 'remodel' ? 'Remodelación' : 'Nueva Construcción'}
         </p>
-        <p className="text-[10px] text-[#4A5568] mt-1.5">
+        <p className="text-[10px] text-[#8A95A5] mt-1.5">
           {new Date(session.created_at).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })}
         </p>
       </div>
@@ -212,6 +273,9 @@ export default function DesignStudioPage() {
   const [floors,           setFloors]           = useState('')
   const [extraDescription, setExtraDescription] = useState('')
   const [modelKey,         setModelKey]         = useState<ModelKeyValue>('flux_schnell_hf')
+  const [features,         setFeatures]         = useState<DesignFeatures>({})
+  const [numDesigns,       setNumDesigns]       = useState(3)
+  const [options,          setOptions]          = useState<DesignOptions | null>(null)
   const [uploadedFiles,    setUploadedFiles]    = useState<File[]>([])
   const [previewUrls,      setPreviewUrls]      = useState<string[]>([])
 
@@ -234,6 +298,10 @@ export default function DesignStudioPage() {
 
   // Load models + history
   useEffect(() => {
+    getDesignOptions()
+      .then(o => { setOptions(o); setNumDesigns(n => Math.min(n, o.max_designs)) })
+      .catch(() => toast.error('No se pudieron cargar las características'))
+
     getDesignModels()
       .then(setModels)
       .catch(() => toast.error('No se pudieron cargar los modelos de IA'))
@@ -312,7 +380,9 @@ export default function DesignStudioPage() {
     fd.append('style',             style)
     fd.append('project_type',      projectType)
     fd.append('model_key',         modelKey)
-    if (floors) fd.append('floors', floors)
+    fd.append('num_designs',       String(numDesigns))
+    fd.append('features',          JSON.stringify(featuresFor(sessionType, features)))
+    if (floors && sessionType === 'new_construction') fd.append('floors', floors)
     if (extraDescription.trim()) fd.append('extra_description', extraDescription.trim())
     uploadedFiles.forEach(f => fd.append('images', f))
 
@@ -327,8 +397,31 @@ export default function DesignStudioPage() {
   }
 
   const selectedModel = models.find(m => m.key === modelKey)
+  const maxDesigns    = options?.max_designs ?? 3
 
-  const inputCls   = 'w-full bg-[#0f172a] text-[#F0EDE8] text-[13px] rounded-lg px-3 py-2 border border-[#2A3A4A] focus:outline-none focus:ring-1 focus:ring-[#FF6B35]/50 placeholder-[#4A5568]'
+  function setNumeric(key: 'area_m2' | 'bedrooms' | 'bathrooms' | 'garage', raw: string) {
+    setFeatures(prev => {
+      const next = { ...prev }
+      if (raw === '') delete next[key]
+      else next[key] = Math.max(0, Math.floor(Number(raw)))
+      return next
+    })
+  }
+
+  function toggleChoice(group: DesignFeatureGroup, value: string, multi?: boolean) {
+    setFeatures(prev => {
+      const next = { ...prev } as Record<string, unknown>
+      if (multi) {
+        const cur = (prev[group] as string[] | undefined) ?? []
+        next[group] = cur.includes(value) ? cur.filter(v => v !== value) : [...cur, value]
+      } else {
+        next[group] = prev[group] === value ? undefined : value
+      }
+      return next as DesignFeatures
+    })
+  }
+
+  const inputCls   = 'w-full bg-[#0f172a] text-[#F0EDE8] text-[13px] rounded-lg px-3 py-2 border border-[#2A3A4A] focus:outline-none focus:ring-1 focus:ring-[#FF6B35]/50 placeholder-[#8A95A5]'
   const labelCls   = 'block text-[10px] text-[#8A95A5] uppercase tracking-wide mb-1.5'
 
   return (
@@ -476,7 +569,7 @@ export default function DesignStudioPage() {
                       <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8A95A5] pointer-events-none" />
                     </div>
                   </div>
-                  <div>
+                  {sessionType === 'new_construction' && <div>
                     <label className={labelCls}>Número de pisos</label>
                     <input
                       type="number"
@@ -487,12 +580,61 @@ export default function DesignStudioPage() {
                       placeholder="Ej: 2"
                       className={inputCls}
                     />
+                  </div>}
+                </div>
+
+                {/* Características */}
+                <div className="bg-[#1A2535] border border-[#2A3A4A] rounded-xl p-4 space-y-4">
+                  <p className="text-[12px] font-semibold text-[#F0EDE8] flex items-center gap-2">
+                    <SlidersHorizontal size={13} className="text-[#FF6B35]" />
+                    Características
+                    <span className="font-normal text-[10px] text-[#8A95A5]">(opcional, todo suma al diseño)</span>
+                  </p>
+
+                  <div className={`grid gap-2 ${NUMERIC_FIELDS[sessionType].length > 1 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
+                    {NUMERIC_FIELDS[sessionType].map(fld => (
+                      <div key={fld.key}>
+                        <label className={labelCls}>{fld.label}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={fld.max}
+                          value={features[fld.key] ?? ''}
+                          onChange={(e) => setNumeric(fld.key, e.target.value)}
+                          placeholder={fld.placeholder}
+                          className={inputCls}
+                        />
+                      </div>
+                    ))}
                   </div>
+
+                  {!options ? (
+                    <div className="h-20 rounded-lg bg-[#131D28] animate-pulse" />
+                  ) : CHOICE_GROUPS[sessionType].map(({ group, label, multi }) => {
+                    const current = features[group]
+                    return (
+                      <div key={group}>
+                        <label className={labelCls}>
+                          {label}{multi && <span className="normal-case text-[#8A95A5]"> · varias</span>}
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {options.features[group].map(opt => (
+                            <Chip
+                              key={opt.value}
+                              label={opt.label}
+                              active={multi ? ((current as string[] | undefined) ?? []).includes(opt.value) : current === opt.value}
+                              onClick={() => toggleChoice(group, opt.value, multi)}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
 
                 {/* Extra description */}
                 <div>
-                  <label className={labelCls}>Descripción adicional <span className="normal-case text-[#4A5568]">(opcional)</span></label>
+                  <label className={labelCls}>Descripción adicional <span className="normal-case text-[#8A95A5]">(opcional)</span></label>
                   <textarea
                     rows={3}
                     value={extraDescription}
@@ -515,7 +657,7 @@ export default function DesignStudioPage() {
                     >
                       <Upload size={20} className="text-[#8A95A5]" />
                       <p className="text-[12px] text-[#8A95A5]">Arrastra fotos o haz clic</p>
-                      <p className="text-[10px] text-[#4A5568]">Máximo 4 imágenes · JPG, PNG, WEBP</p>
+                      <p className="text-[10px] text-[#8A95A5]">Máximo 4 imágenes · JPG, PNG, WEBP</p>
                     </div>
                     <input
                       ref={fileInputRef}
@@ -543,6 +685,39 @@ export default function DesignStudioPage() {
                   </div>
                 )}
 
+                {sessionType === 'remodel' && modelKey === 'flux_schnell_hf' && (
+                  <div className="flex items-start gap-2.5 bg-[#D97706]/10 border border-[#D97706]/30 rounded-xl px-3 py-2.5">
+                    <AlertCircle size={13} className="text-[#D97706] flex-shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-[#F0EDE8] leading-relaxed">
+                      FLUX.1-schnell no puede partir de tus fotos: generará el espacio solo a partir de la descripción.
+                      Para remodelar sobre la foto real usa <b>GPT Image</b> o <b>FLUX.1-pro</b>.
+                    </p>
+                  </div>
+                )}
+
+                {/* Número de diseños */}
+                <div>
+                  <label className={labelCls}>Número de diseños</label>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${maxDesigns}, minmax(0, 1fr))` }}>
+                    {Array.from({ length: maxDesigns }, (_, i) => i + 1).map(n => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setNumDesigns(n)}
+                        className={`py-2 rounded-xl border text-[13px] font-semibold transition-colors ${
+                          numDesigns === n
+                            ? 'border-[#FF6B35] bg-[#FF6B35]/10 text-[#FF6B35]'
+                            : 'border-[#2A3A4A] bg-[#1A2535] text-[#8A95A5] hover:text-[#F0EDE8]'
+                        }`}
+                        style={{ fontFamily: 'Space Mono, monospace' }}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-[#8A95A5] mt-1.5">Cada diseño es una variación distinta. Menos diseños = más rápido y menor costo.</p>
+                </div>
+
                 {/* Disclaimer */}
                 <div className="flex items-start gap-2.5 bg-[#1A2535] border border-[#2A3A4A] rounded-xl px-3 py-3">
                   <Info size={13} className="text-[#8A95A5] flex-shrink-0 mt-0.5" />
@@ -565,13 +740,13 @@ export default function DesignStudioPage() {
                   {generating ? (
                     <><Loader2 size={16} className="animate-spin" /> Generando…</>
                   ) : (
-                    <><Wand2 size={16} /> Generar 3 diseños</>
+                    <><Wand2 size={16} /> Generar {numDesigns} {numDesigns === 1 ? 'diseño' : 'diseños'}</>
                   )}
                 </button>
 
                 {/* Model info */}
                 {selectedModel && (
-                  <p className="text-[10px] text-[#4A5568] text-center">
+                  <p className="text-[10px] text-[#8A95A5] text-center">
                     Usando: <span className="text-[#8A95A5]">{selectedModel.label}</span>
                     {' · '}{selectedModel.description}
                   </p>
@@ -620,7 +795,7 @@ export default function DesignStudioPage() {
                   {/* Prompt used */}
                   {activeSession?.prompt_used && (
                     <div className="px-5 pb-4 border-t border-[#2A3A4A] pt-3">
-                      <p className="text-[9px] text-[#4A5568] uppercase tracking-wide mb-1">Prompt utilizado</p>
+                      <p className="text-[9px] text-[#8A95A5] uppercase tracking-wide mb-1">Prompt utilizado</p>
                       <p className="text-[10px] text-[#8A95A5] leading-relaxed font-mono">{activeSession.prompt_used}</p>
                     </div>
                   )}
@@ -663,7 +838,7 @@ export default function DesignStudioPage() {
                 </div>
               ) : sessions.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 py-12 text-center border border-dashed border-[#2A3A4A] rounded-2xl">
-                  <ImageIcon size={24} className="text-[#4A5568]" />
+                  <ImageIcon size={24} className="text-[#8A95A5]" />
                   <p className="text-[12px] text-[#8A95A5]">Sin diseños generados aún</p>
                 </div>
               ) : (

@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from django.conf import settings
+from django.core.files.storage import default_storage
 
 from .models import DesignSession, ModelKey
 
@@ -17,6 +17,8 @@ class DesignSessionSerializer(serializers.ModelSerializer):
             'project_type',
             'floors',
             'extra_description',
+            'features',
+            'num_designs',
             'model_key',
             'input_images',
             'input_images_urls',
@@ -46,8 +48,10 @@ class DesignSessionSerializer(serializers.ModelSerializer):
             return ''
         if path.startswith('http'):
             return path
-        base = request.build_absolute_uri(settings.MEDIA_URL) if request else settings.MEDIA_URL
-        return f"{base.rstrip('/')}/{path.lstrip('/')}"
+        url = default_storage.url(path)
+        if url.startswith('http') or not request:
+            return url
+        return request.build_absolute_uri(url)
 
     def get_renders_urls(self, obj):
         request = self.context.get('request')

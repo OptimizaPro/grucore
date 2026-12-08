@@ -1,16 +1,23 @@
-import os
+import json
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
-from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import DesignSession, SessionStatus, ModelKey
+from .models import MAX_DESIGNS, ArchStyle, DesignSession, ModelKey, ProjectType, SessionStatus, SessionType
 from .serializers import DesignSessionSerializer, AvailableModelSerializer
-from .tasks import generate_renders_task
+from .services import clean_features, feature_options, save_image_bytes
+from .tasks import dispatch_generation
+
+MAX_INPUT_IMAGES   = 4
+MAX_INPUT_BYTES    = 10 * 1024 * 1024
+STALE_AFTER        = timedelta(minutes=10)
 
 
 # ─── Available models endpoint ────────────────────────────────────────────────
@@ -24,15 +31,15 @@ _AVAILABLE_MODELS = [
     },
     {
         'key':         ModelKey.DALLE3_OPENAI,
-        'label':       'DALL·E 3 — OpenAI',
+        'label':       'GPT Image — OpenAI',
         'is_free':     False,
-        'description': 'Alta calidad general. Requiere OPENAI_API_KEY.',
+        'description': 'Alta calidad; en remodelación parte de tu foto. Requiere OPENAI_API_KEY.',
     },
     {
         'key':         ModelKey.FLUX_PRO_FAL,
         'label':       'FLUX.1-pro — fal.ai',
         'is_free':     False,
-        'description': 'Máxima calidad para renders arquitectónicos profesionales. Requiere FAL_API_KEY.',
+        'description': 'Máxima calidad para renders; en remodelación parte de tu foto. Requiere FAL_API_KEY.',
     },
 ]
 
@@ -43,6 +50,26 @@ class AvailableModelsView(APIView):
     def get(self, request):
         serializer = AvailableModelSerializer(_AVAILABLE_MODELS, many=True)
         return Response(serializer.data)
+
+
+class FeatureOptionsView(APIView):
+    """GET /api/design-studio/options/ — catálogo de características y límites."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response({'max_designs': MAX_DESIGNS, 'features': feature_options()})
+
+
+def _expire_stale(qs):
+    """Sesiones atascadas (p. ej. el servidor se reinició a mitad) pasan a 'failed'."""
+    qs.filter(
+        status__in=[SessionStatus.PENDING, SessionStatus.GENERATING],
+        updated_at__lt=timezone.now() - STALE_AFTER,
+    ).update(
+        status=SessionStatus.FAILED,
+        error_message='La generación se interrumpió. Intenta de nuevo.',
+        updated_at=timezone.now(),
+    )
 
 
 # ─── Generate ─────────────────────────────────────────────────────────────────
@@ -65,56 +92,87 @@ class GenerateView(APIView):
     def post(self, request):
         data = request.data
 
-        # ── Validate required fields ──────────────────────────────────────────
+        def bad(msg):
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        # ── Validación ────────────────────────────────────────────────────────
         required = ['session_type', 'style', 'project_type', 'model_key']
         missing  = [f for f in required if not data.get(f)]
         if missing:
-            return Response(
-                {'detail': f'Campos requeridos: {", ".join(missing)}'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return bad(f'Campos requeridos: {", ".join(missing)}')
+        for field, choices in (
+            ('session_type', SessionType), ('style', ArchStyle),
+            ('project_type', ProjectType), ('model_key', ModelKey),
+        ):
+            if data.get(field) not in choices.values:
+                return bad(f'Valor no válido para {field}.')
 
-        # ── Save input images ─────────────────────────────────────────────────
-        input_images = []
-        uploaded_files = request.FILES.getlist('images')
-        if uploaded_files:
-            save_dir = Path(settings.MEDIA_ROOT) / 'design_studio' / 'input'
-            save_dir.mkdir(parents=True, exist_ok=True)
-            for f in uploaded_files:
-                ext      = Path(f.name).suffix or '.jpg'
-                filename = f'{uuid.uuid4()}{ext}'
-                dest     = save_dir / filename
-                with open(dest, 'wb') as out:
-                    for chunk in f.chunks():
-                        out.write(chunk)
-                input_images.append(f'design_studio/input/{filename}')
+        try:
+            num_designs = int(data.get('num_designs') or MAX_DESIGNS)
+        except (TypeError, ValueError):
+            return bad('num_designs debe ser un número.')
+        if not 1 <= num_designs <= MAX_DESIGNS:
+            return bad(f'Puedes generar entre 1 y {MAX_DESIGNS} diseños.')
 
-        # ── Resolve optional lead ─────────────────────────────────────────────
-        lead_id = data.get('lead')
-        lead    = None
-        if lead_id:
-            from apps.crm.models import Lead
+        floors = data.get('floors') or None
+        if floors is not None:
             try:
-                lead = Lead.objects.get(pk=lead_id)
-            except Lead.DoesNotExist:
-                pass
+                floors = int(floors)
+            except (TypeError, ValueError):
+                return bad('floors debe ser un número.')
+            if not 1 <= floors <= 50:
+                return bad('El número de pisos debe estar entre 1 y 50.')
 
-        # ── Create session ────────────────────────────────────────────────────
+        raw_features = data.get('features') or {}
+        if isinstance(raw_features, str):
+            try:
+                raw_features = json.loads(raw_features)
+            except ValueError:
+                return bad('features no es JSON válido.')
+        try:
+            features = clean_features(raw_features)
+        except ValueError as exc:
+            return bad(str(exc))
+
+        uploaded_files = request.FILES.getlist('images')
+        if len(uploaded_files) > MAX_INPUT_IMAGES:
+            return bad(f'Máximo {MAX_INPUT_IMAGES} imágenes.')
+        for f in uploaded_files:
+            if not (f.content_type or '').startswith('image/'):
+                return bad(f'"{f.name}" no es una imagen.')
+            if f.size > MAX_INPUT_BYTES:
+                return bad(f'"{f.name}" supera los 10 MB.')
+        if data.get('session_type') == SessionType.REMODEL and not uploaded_files:
+            return bad('Para remodelación sube al menos una foto del espacio actual.')
+
+        # ── Guardar imágenes de entrada (storage por defecto: Supabase en prod) ─
+        input_images = []
+        for f in uploaded_files:
+            ext = (Path(f.name).suffix or '.jpg').lstrip('.').lower()
+            input_images.append(save_image_bytes(f.read(), ext, folder='input'))
+
+        # ── Lead opcional ─────────────────────────────────────────────────────
+        lead = None
+        if lead_id := data.get('lead'):
+            from apps.crm.models import Lead
+            lead = Lead.objects.filter(pk=lead_id).first()
+
         session = DesignSession.objects.create(
             user              = request.user,
             lead              = lead,
             session_type      = data.get('session_type'),
             style             = data.get('style'),
             project_type      = data.get('project_type'),
-            floors            = data.get('floors') or None,
-            extra_description = data.get('extra_description', ''),
-            model_key         = data.get('model_key', ModelKey.FLUX_SCHNELL_HF),
+            floors            = floors,
+            extra_description = (data.get('extra_description') or '')[:2000],
+            features          = features,
+            num_designs       = num_designs,
+            model_key         = data.get('model_key'),
             input_images      = input_images,
             status            = SessionStatus.PENDING,
         )
 
-        # ── Dispatch Celery task ──────────────────────────────────────────────
-        generate_renders_task.delay(session.id)
+        transaction.on_commit(lambda: dispatch_generation(session.id))
 
         serializer = DesignSessionSerializer(session, context={'request': request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -128,6 +186,7 @@ class SessionListView(generics.ListAPIView):
     pagination_class   = None  # return plain list — frontend expects []
 
     def get_queryset(self):
+        _expire_stale(DesignSession.objects.filter(user=self.request.user))
         return (
             DesignSession.objects
             .filter(user=self.request.user)
@@ -141,4 +200,6 @@ class SessionDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return DesignSession.objects.filter(user=self.request.user)
+        qs = DesignSession.objects.filter(user=self.request.user)
+        _expire_stale(qs)
+        return qs

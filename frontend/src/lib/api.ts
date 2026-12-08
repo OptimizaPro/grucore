@@ -1997,6 +1997,8 @@ export interface DesignSession {
   project_type:       ProjectTypeValue
   floors:             number | null
   extra_description:  string
+  features:           DesignFeatures
+  num_designs:        number
   model_key:          ModelKeyValue
   input_images:       string[]
   input_images_urls:  string[]
@@ -2008,6 +2010,31 @@ export interface DesignSession {
   lead:               number | null
   created_at:         string
   updated_at:         string
+}
+
+export interface DesignFeatures {
+  area_m2?:   number
+  bedrooms?:  number
+  bathrooms?: number
+  garage?:    number
+  amenities?: string[]
+  materials?: string[]
+  palette?:   string
+  setting?:   string
+  view?:      string
+  lighting?:  string
+  space?:     string
+}
+
+export type DesignFeatureGroup = 'amenities' | 'materials' | 'palette' | 'setting' | 'view' | 'lighting' | 'space'
+
+export interface DesignOptions {
+  max_designs: number
+  features:    Record<DesignFeatureGroup, { value: string; label: string }[]>
+}
+
+export function getDesignOptions(): Promise<DesignOptions> {
+  return apiFetch<DesignOptions>('/api/design-studio/options/')
 }
 
 export function getDesignModels(): Promise<AvailableModel[]> {
