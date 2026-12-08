@@ -22,12 +22,19 @@ STALE_AFTER        = timedelta(minutes=10)
 
 # ─── Available models endpoint ────────────────────────────────────────────────
 
+# Orden = orden del selector; el primero es el modelo por defecto.
 _AVAILABLE_MODELS = [
     {
-        'key':         ModelKey.FLUX_SCHNELL_HF,
-        'label':       'FLUX.1-schnell — HuggingFace',
+        'key':         ModelKey.FLUX_SCHNELL_FAL,
+        'label':       'FLUX.1-schnell — fal.ai',
         'is_free':     False,
-        'description': 'Rápido y económico. Requiere HUGGINGFACE_API_TOKEN con créditos (PRO o prepago).',
+        'description': 'Rápido y económico, ideal para explorar ideas. Solo texto (no usa tus fotos). Requiere FAL_API_KEY.',
+    },
+    {
+        'key':         ModelKey.FLUX_PRO_FAL,
+        'label':       'FLUX1.1-pro — fal.ai',
+        'is_free':     False,
+        'description': 'Máxima calidad para renders; en remodelación parte de tu foto. Requiere FAL_API_KEY.',
     },
     {
         'key':         ModelKey.DALLE3_OPENAI,
@@ -36,10 +43,10 @@ _AVAILABLE_MODELS = [
         'description': 'Alta calidad; en remodelación parte de tu foto. Requiere OPENAI_API_KEY.',
     },
     {
-        'key':         ModelKey.FLUX_PRO_FAL,
-        'label':       'FLUX.1-pro — fal.ai',
+        'key':         ModelKey.FLUX_SCHNELL_HF,
+        'label':       'FLUX.1-schnell — HuggingFace',
         'is_free':     False,
-        'description': 'Máxima calidad para renders; en remodelación parte de tu foto. Requiere FAL_API_KEY.',
+        'description': 'Alternativa vía HuggingFace. Solo texto. Requiere HUGGINGFACE_API_TOKEN con créditos (PRO o prepago).',
     },
 ]
 

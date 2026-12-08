@@ -272,7 +272,7 @@ export default function DesignStudioPage() {
   const [projectType,      setProjectType]      = useState<ProjectTypeValue>('house')
   const [floors,           setFloors]           = useState('')
   const [extraDescription, setExtraDescription] = useState('')
-  const [modelKey,         setModelKey]         = useState<ModelKeyValue>('flux_schnell_hf')
+  const [modelKey,         setModelKey]         = useState<ModelKeyValue>('flux_schnell_fal')
   const [features,         setFeatures]         = useState<DesignFeatures>({})
   const [numDesigns,       setNumDesigns]       = useState(3)
   const [options,          setOptions]          = useState<DesignOptions | null>(null)
@@ -303,7 +303,7 @@ export default function DesignStudioPage() {
       .catch(() => toast.error('No se pudieron cargar las características'))
 
     getDesignModels()
-      .then(setModels)
+      .then(ms => { setModels(ms); if (ms[0]) setModelKey(ms[0].key) })
       .catch(() => toast.error('No se pudieron cargar los modelos de IA'))
       .finally(() => setLoadingModels(false))
 
@@ -685,12 +685,12 @@ export default function DesignStudioPage() {
                   </div>
                 )}
 
-                {sessionType === 'remodel' && modelKey === 'flux_schnell_hf' && (
+                {sessionType === 'remodel' && (modelKey === 'flux_schnell_hf' || modelKey === 'flux_schnell_fal') && (
                   <div className="flex items-start gap-2.5 bg-[#D97706]/10 border border-[#D97706]/30 rounded-xl px-3 py-2.5">
                     <AlertCircle size={13} className="text-[#D97706] flex-shrink-0 mt-0.5" />
                     <p className="text-[11px] text-[#F0EDE8] leading-relaxed">
                       FLUX.1-schnell no puede partir de tus fotos: generará el espacio solo a partir de la descripción.
-                      Para remodelar sobre la foto real usa <b>GPT Image</b> o <b>FLUX.1-pro</b>.
+                      Para remodelar sobre la foto real usa <b>FLUX1.1-pro</b> o <b>GPT Image</b>.
                     </p>
                   </div>
                 )}

@@ -1981,7 +1981,7 @@ export type SessionTypeValue  = 'new_construction' | 'remodel'
 export type ArchStyleValue    = 'modern' | 'minimalist' | 'mediterranean' | 'industrial' | 'rustic' | 'contemporary' | 'colonial'
 export type ProjectTypeValue  = 'house' | 'apartment' | 'commercial' | 'office' | 'other'
 export type SessionStatusValue = 'pending' | 'generating' | 'completed' | 'failed'
-export type ModelKeyValue     = 'flux_schnell_hf' | 'dalle3_openai' | 'flux_pro_fal'
+export type ModelKeyValue     = 'flux_schnell_fal' | 'flux_pro_fal' | 'dalle3_openai' | 'flux_schnell_hf'
 
 export interface AvailableModel {
   key:         ModelKeyValue

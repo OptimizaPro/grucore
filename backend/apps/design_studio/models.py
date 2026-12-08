@@ -40,7 +40,8 @@ class SessionStatus(models.TextChoices):
 class ModelKey(models.TextChoices):
     FLUX_SCHNELL_HF = 'flux_schnell_hf', 'FLUX.1-schnell — HuggingFace'
     DALLE3_OPENAI   = 'dalle3_openai',   'GPT Image — OpenAI'
-    FLUX_PRO_FAL    = 'flux_pro_fal',    'FLUX.1-pro — fal.ai (Producción)'
+    FLUX_PRO_FAL    = 'flux_pro_fal',    'FLUX1.1-pro — fal.ai (Producción)'
+    FLUX_SCHNELL_FAL = 'flux_schnell_fal', 'FLUX.1-schnell — fal.ai (Económico)'
 
 
 # ─── DesignSession ─────────────────────────────────────────────────────────────
@@ -107,7 +108,7 @@ class DesignSession(models.Model):
     model_key    = models.CharField(
         max_length=30,
         choices=ModelKey.choices,
-        default=ModelKey.FLUX_SCHNELL_HF,
+        default=ModelKey.FLUX_SCHNELL_FAL,
         verbose_name='Modelo de IA',
     )
 

@@ -340,7 +340,7 @@ class HuggingFaceFluxSchnellProvider(BaseImageProvider):
         if resp.status_code == 402:
             raise RuntimeError(
                 'La cuenta de HuggingFace no tiene créditos para generar imágenes. '
-                'Activa HuggingFace PRO o compra créditos prepagados, o usa otro modelo (GPT Image / FLUX.1-pro).'
+                'Activa HuggingFace PRO o compra créditos prepagados, o usa otro modelo (FLUX en fal.ai o GPT Image).'
             )
         if not resp.ok:
             raise RuntimeError(f'HuggingFace ({resp.status_code}): {resp.text[:200]}')
@@ -434,6 +434,10 @@ class FalFluxProProvider(BaseImageProvider):
             }
 
         resp = requests.post(url, headers=headers, json=body, timeout=180)
+        if resp.status_code in (401, 403):
+            raise RuntimeError('fal.ai rechazó la clave (FAL_API_KEY inválida o revocada).')
+        if resp.status_code == 402 or 'balance' in resp.text.lower():
+            raise RuntimeError('La cuenta de fal.ai no tiene saldo. Recarga créditos en fal.ai/dashboard/billing.')
         if not resp.ok:
             raise RuntimeError(f'fal.ai ({resp.status_code}): {resp.text[:200]}')
         images = resp.json().get('images') or []
@@ -442,10 +446,17 @@ class FalFluxProProvider(BaseImageProvider):
         return _download_and_save(images[0]['url'])
 
 
+class FalFluxSchnellProvider(FalFluxProProvider):
+    """fal.ai — FLUX.1 [schnell]: rápido y económico, solo texto→imagen. Requiere FAL_API_KEY."""
+    supports_reference_image = False
+    _TEXT_URL = 'https://fal.run/fal-ai/flux/schnell'
+
+
 PROVIDERS: dict[str, type[BaseImageProvider]] = {
     'flux_schnell_hf': HuggingFaceFluxSchnellProvider,
     'dalle3_openai':   OpenAIImageProvider,
     'flux_pro_fal':    FalFluxProProvider,
+    'flux_schnell_fal': FalFluxSchnellProvider,
 }
 
 
