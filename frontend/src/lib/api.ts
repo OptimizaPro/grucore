@@ -336,6 +336,7 @@ export interface ProjectMessage {
   project: number
   author: number | null
   author_name: string
+  author_is_client?: boolean
   body: string
   parent: number | null
   replies: ProjectMessage[]
@@ -353,6 +354,24 @@ export function sendProjectMessage(projectId: number, body: string, parentId?: n
     method: 'POST',
     body: JSON.stringify({ body, ...(parentId ? { parent: parentId } : {}) }),
   })
+}
+
+export interface InboxConversation {
+  project_id: number
+  project_name: string
+  client_name: string
+  message_count: number
+  unread_count: number
+  last_message_at: string
+  last_message: { body: string; author_name: string; author_is_client: boolean } | null
+}
+
+export function getMessageInbox(): Promise<{ results: InboxConversation[]; total_unread: number }> {
+  return apiFetch(`/api/messages/inbox/`)
+}
+
+export function markInboxProjectRead(projectId: number): Promise<{ updated: number }> {
+  return apiFetch(`/api/messages/inbox/${projectId}/read/`, { method: 'POST' })
 }
 
 // ─── Hitos ────────────────────────────────────────────────────────────────────

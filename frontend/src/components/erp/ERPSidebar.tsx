@@ -1,15 +1,15 @@
 'use client'
 
 import Image from 'next/image'
-import { LayoutDashboard, Users, Package, Truck, FolderOpen, ClipboardList, BarChart2, Images, Settings, LogOut, X, CheckSquare, HardHat, UserSearch, Building2, ChevronDown, BookOpen, ShoppingCart, TrendingUp, Wrench, Landmark, GitBranch, Sparkles, ChevronLeft, ChevronRight, CalendarDays, CalendarClock } from 'lucide-react'
+import { LayoutDashboard, Users, Package, Truck, FolderOpen, ClipboardList, BarChart2, Images, Settings, LogOut, X, CheckSquare, HardHat, UserSearch, Building2, ChevronDown, BookOpen, ShoppingCart, TrendingUp, Wrench, Landmark, GitBranch, Sparkles, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, MessageSquare } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
-import { logoutERP, type User as UserType } from '@/lib/api'
+import { logoutERP, getMessageInbox, type User as UserType } from '@/lib/api'
 import { getCompanySettings } from '@/lib/company-settings'
 import ERPAvatar from './ERPAvatar'
 import ERPSettingsModal from './ERPSettingsModal'
 
-type ERPPage = 'dashboard' | 'clients' | 'team' | 'inventory' | 'suppliers' | 'documentos' | 'bitacora' | 'presupuesto' | 'galeria' | 'tareas' | 'trabajadores' | 'crm' | 'crm_config' | 'compras' | 'finanzas' | 'activos' | 'subcontratistas' | 'tesoreria' | 'design_studio' | 'calendario' | 'agendamiento'
+type ERPPage = 'dashboard' | 'clients' | 'team' | 'inventory' | 'suppliers' | 'documentos' | 'bitacora' | 'presupuesto' | 'galeria' | 'tareas' | 'trabajadores' | 'crm' | 'crm_config' | 'compras' | 'finanzas' | 'activos' | 'subcontratistas' | 'tesoreria' | 'design_studio' | 'calendario' | 'agendamiento' | 'mensajes'
 
 interface Props {
   currentPage: ERPPage
@@ -28,6 +28,7 @@ type NavItem =
 const NAV_ITEMS: NavItem[] = [
   { kind: 'link',  page: 'dashboard',   label: 'Proyectos',   Icon: LayoutDashboard, href: '/erp/dashboard' },
   { kind: 'link',  page: 'clients',     label: 'Clientes',    Icon: Building2,       href: '/erp/clients' },
+  { kind: 'link',  page: 'mensajes',    label: 'Mensajes',    Icon: MessageSquare,   href: '/erp/mensajes' },
   {
     kind: 'group', id: 'colaboradores', label: 'Colaboradores', Icon: Users,
     pages: ['team', 'trabajadores'],
@@ -89,6 +90,7 @@ export default function ERPSidebar({ currentPage, userName, userInitials, userAv
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState(false)
+  const [unreadMessages, setUnreadMessages] = useState(0)
   // Groups open by default if current page is inside them
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const item = NAV_ITEMS.find(i => i.kind === 'group' && (i as any).pages.includes(currentPage))
@@ -99,6 +101,19 @@ export default function ERPSidebar({ currentPage, userName, userInitials, userAv
     getCompanySettings().then(s => setLogoUrl(s.logo_url))
     const stored = localStorage.getItem('erp_sidebar_collapsed')
     if (stored === '1') setCollapsed(true)
+  }, [])
+
+  // Contador de mensajes de clientes sin leer (polling 60s; la página de
+  // mensajes emite 'erp:messages-read' para refrescarlo al instante)
+  useEffect(() => {
+    let alive = true
+    const refresh = () => getMessageInbox()
+      .then(r => { if (alive) setUnreadMessages(r.total_unread) })
+      .catch(() => {})
+    refresh()
+    const id = setInterval(refresh, 60_000)
+    window.addEventListener('erp:messages-read', refresh)
+    return () => { alive = false; clearInterval(id); window.removeEventListener('erp:messages-read', refresh) }
   }, [])
 
   function toggleCollapsed() {
@@ -184,8 +199,21 @@ export default function ERPSidebar({ currentPage, userName, userInitials, userAv
                       : 'text-[#8A95A5] hover:text-[#F0EDE8] hover:bg-[#1F2D3A]',
                   )}
                 >
-                  <item.Icon size={16} />
-                  {!collapsed && item.label}
+                  <span className="relative flex">
+                    <item.Icon size={16} />
+                    {item.page === 'mensajes' && unreadMessages > 0 && collapsed && (
+                      <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#FF6B35]" />
+                    )}
+                  </span>
+                  {!collapsed && <span className="flex-1">{item.label}</span>}
+                  {!collapsed && item.page === 'mensajes' && unreadMessages > 0 && (
+                    <span
+                      className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#FF6B35] text-[10px] font-bold text-white flex items-center justify-center"
+                      style={{ fontFamily: 'Space Mono, monospace' }}
+                    >
+                      {unreadMessages > 99 ? '99+' : unreadMessages}
+                    </span>
+                  )}
                 </a>
               )
             }

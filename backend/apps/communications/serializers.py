@@ -16,13 +16,17 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 
 class ProjectMessageSerializer(serializers.ModelSerializer):
-    author_name = serializers.StringRelatedField(source='author', read_only=True)
-    replies     = serializers.SerializerMethodField()
+    author_name      = serializers.StringRelatedField(source='author', read_only=True)
+    author_is_client = serializers.SerializerMethodField()
+    replies          = serializers.SerializerMethodField()
 
     class Meta:
         model  = ProjectMessage
         fields = '__all__'
         read_only_fields = ('id', 'author', 'project', 'created_at', 'updated_at')
+
+    def get_author_is_client(self, obj):
+        return bool(obj.author and obj.author.is_client)
 
     def get_replies(self, obj):
         # Only serialize replies for top-level messages (parent is None)
