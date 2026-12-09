@@ -1095,10 +1095,10 @@ export default function ERPProjectDetail() {
           <AlertCircle size={32} className="text-red-400 mx-auto" />
           <p className="text-sm text-[#8A95A5]">{error || 'Proyecto no encontrado.'}</p>
           <button
-            onClick={() => { window.location.href = '/erp/dashboard' }}
+            onClick={() => { window.location.href = '/erp/proyectos' }}
             className="px-4 py-2 bg-[#FF6B35] text-[#131D28] text-sm font-semibold rounded-lg"
           >
-            Volver al panel
+            Volver a proyectos
           </button>
         </div>
       </div>
@@ -1163,7 +1163,7 @@ export default function ERPProjectDetail() {
         {/* Topbar */}
         <header className="h-16 bg-[#1A2530] border-b border-[#27384A] flex items-center px-6 gap-4 flex-shrink-0">
           <button
-            onClick={() => { window.location.href = '/erp/dashboard' }}
+            onClick={() => { window.location.href = '/erp/proyectos' }}
             className="flex items-center gap-2 text-[#8A95A5] hover:text-[#F0EDE8] transition-colors text-sm"
           >
             <ArrowLeft size={16} />

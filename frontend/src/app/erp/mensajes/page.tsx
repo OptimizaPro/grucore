@@ -314,7 +314,7 @@ export default function MensajesPage() {
                     {activeClient && <p className="text-[11px] text-[#8A95A5] truncate">{activeClient}</p>}
                   </div>
                   <a
-                    href={`/erp/projects/${activeId}`}
+                    href={`/erp/proyectos/${activeId}`}
                     className="flex items-center gap-1.5 text-xs text-[#8A95A5] hover:text-[#FF6B35] transition-colors"
                   >
                     <ExternalLink size={13} /> <span className="hidden sm:inline">Ver proyecto</span>

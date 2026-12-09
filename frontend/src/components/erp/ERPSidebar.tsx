@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { LayoutDashboard, Users, Package, Truck, FolderOpen, ClipboardList, BarChart2, Images, Settings, LogOut, X, CheckSquare, HardHat, UserSearch, Building2, ChevronDown, BookOpen, ShoppingCart, TrendingUp, Wrench, Landmark, GitBranch, Sparkles, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, MessageSquare } from 'lucide-react'
+import { LayoutDashboard, FolderKanban, Users, Package, Truck, FolderOpen, ClipboardList, BarChart2, Images, Settings, LogOut, X, CheckSquare, HardHat, UserSearch, Building2, ChevronDown, BookOpen, ShoppingCart, TrendingUp, Wrench, Landmark, GitBranch, Sparkles, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, MessageSquare } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { logoutERP, getMessageInbox, type User as UserType } from '@/lib/api'
@@ -9,7 +9,7 @@ import { getCompanySettings } from '@/lib/company-settings'
 import ERPAvatar from './ERPAvatar'
 import ERPSettingsModal from './ERPSettingsModal'
 
-type ERPPage = 'dashboard' | 'clients' | 'team' | 'inventory' | 'suppliers' | 'documentos' | 'bitacora' | 'presupuesto' | 'galeria' | 'tareas' | 'trabajadores' | 'crm' | 'crm_config' | 'compras' | 'finanzas' | 'activos' | 'subcontratistas' | 'tesoreria' | 'design_studio' | 'calendario' | 'agendamiento' | 'mensajes'
+type ERPPage = 'dashboard' | 'proyectos' | 'clients' | 'team' | 'inventory' | 'suppliers' | 'documentos' | 'bitacora' | 'presupuesto' | 'galeria' | 'tareas' | 'trabajadores' | 'crm' | 'crm_config' | 'compras' | 'finanzas' | 'activos' | 'subcontratistas' | 'tesoreria' | 'design_studio' | 'calendario' | 'agendamiento' | 'mensajes'
 
 interface Props {
   currentPage: ERPPage
@@ -26,7 +26,8 @@ type NavItem =
   | { kind: 'group'; id: string;    label: string; Icon: React.ElementType; pages: ERPPage[]; children: { page: ERPPage; label: string; href: string; Icon: React.ElementType }[] }
 
 const NAV_ITEMS: NavItem[] = [
-  { kind: 'link',  page: 'dashboard',   label: 'Proyectos',   Icon: LayoutDashboard, href: '/erp/dashboard' },
+  { kind: 'link',  page: 'dashboard',   label: 'Dashboard',   Icon: LayoutDashboard, href: '/erp/dashboard' },
+  { kind: 'link',  page: 'proyectos',   label: 'Proyectos',   Icon: FolderKanban,    href: '/erp/proyectos' },
   { kind: 'link',  page: 'clients',     label: 'Clientes',    Icon: Building2,       href: '/erp/clients' },
   { kind: 'link',  page: 'mensajes',    label: 'Mensajes',    Icon: MessageSquare,   href: '/erp/mensajes' },
   {

@@ -112,7 +112,7 @@ function TaskListRow({
           {task.is_overdue && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 font-medium">Vencida</span>}
         </div>
         <div className="flex items-center gap-3 mt-0.5 text-[10px] text-[#8A95A5]">
-          <a href={`/erp/projects/${task.projectId}`} className="hover:text-[#FF6B35] transition-colors flex items-center gap-1">
+          <a href={`/erp/proyectos/${task.projectId}`} className="hover:text-[#FF6B35] transition-colors flex items-center gap-1">
             <ChevronRight size={9} />{task.projectName}
           </a>
           {task.phase_name && <span className="text-[#4A5568]">· {task.phase_name}</span>}
@@ -205,7 +205,7 @@ function TaskCard({
 
       {/* Footer */}
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#27384A]/60">
-        <a href={`/erp/projects/${task.projectId}`} className="text-[10px] text-[#8A95A5] hover:text-[#FF6B35] transition-colors flex items-center gap-1 truncate">
+        <a href={`/erp/proyectos/${task.projectId}`} className="text-[10px] text-[#8A95A5] hover:text-[#FF6B35] transition-colors flex items-center gap-1 truncate">
           <ChevronRight size={9} />{task.projectName}
         </a>
         <div className="flex items-center gap-2 flex-shrink-0">

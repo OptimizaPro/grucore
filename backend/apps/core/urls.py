@@ -1,8 +1,10 @@
 from django.urls import path
 from . import views
+from .dashboard_views import DashboardSummaryView
 
 urlpatterns = [
     path('health/', views.health_check, name='health_check'),
+    path('dashboard/summary/', DashboardSummaryView.as_view(), name='dashboard-summary'),
 
     # Company branding
     path('settings/company/',              views.CompanySettingsView.as_view(),                    name='company-settings'),
