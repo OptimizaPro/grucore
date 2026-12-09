@@ -103,6 +103,63 @@ class ProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_serializer_class(self):
         return ProjectDetailSerializer
 
+    def update(self, request, *args, **kwargs):
+        if request.user.role not in INTERNAL_ROLES:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Solo el equipo interno puede editar proyectos.')
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if request.user.role != 'admin':
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Solo un administrador puede eliminar proyectos.')
+
+        project  = self.get_object()
+        blockers = project_delete_blockers(project)
+        if blockers:
+            return Response(
+                {
+                    'detail': (
+                        'Este proyecto tiene registros financieros u operativos y no puede '
+                        'eliminarse. Cámbialo a estado "Cancelado" para archivarlo.'
+                    ),
+                    'blockers': blockers,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+# Relaciones que impiden borrar un proyecto (related_name → etiqueta legible).
+PROJECT_DELETE_BLOCKING_RELATIONS = {
+    'invoices':              'Facturas',
+    'expenses':              'Gastos',
+    'journal_lines':         'Asientos contables',
+    'purchase_orders':       'Órdenes de compra',
+    'purchase_requisitions': 'Requisiciones de compra',
+    'subcontracts':          'Subcontratos',
+    'work_logs':             'Registros de trabajo',
+    'equipment_usage_logs':  'Uso de equipos',
+    'milestones':            'Hitos de pago',
+    'quotes':                'Cotizaciones',
+    'change_orders':         'Órdenes de cambio',
+    'budgets':               'Presupuestos',
+    'stock_movements':       'Movimientos de inventario',
+}
+
+
+def project_delete_blockers(project):
+    """Devuelve {etiqueta: cantidad} de registros que impiden eliminar el proyecto."""
+    blockers = {}
+    for related_name, label in PROJECT_DELETE_BLOCKING_RELATIONS.items():
+        manager = getattr(project, related_name, None)
+        if manager is None:
+            continue
+        count = manager.count()
+        if count:
+            blockers[label] = count
+    return blockers
+
 
 # ─── Fases ────────────────────────────────────────────────────────────────────
 

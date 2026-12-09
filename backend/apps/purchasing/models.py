@@ -62,7 +62,7 @@ class PurchaseRequisition(models.Model):
 
     project           = models.ForeignKey(
         'projects.Project',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='purchase_requisitions',
         verbose_name='Proyecto',
     )
@@ -204,7 +204,7 @@ class PurchaseOrder(models.Model):
     )
     project           = models.ForeignKey(
         'projects.Project',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='purchase_orders',
         verbose_name='Proyecto',
     )
