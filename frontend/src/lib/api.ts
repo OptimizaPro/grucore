@@ -92,7 +92,10 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error((err as any).detail ?? `Error ${res.status}`)
+    const e = new Error((err as any).detail ?? `Error ${res.status}`) as Error & { status?: number; data?: unknown }
+    e.status = res.status
+    e.data   = err
+    throw e
   }
 
   // 204 No Content
@@ -233,6 +236,8 @@ export interface ProjectList {
   base_currency: string
   progress_percentage: number
   cover_photo_url: string | null
+  is_archived: boolean
+  archived_at: string | null
   created_at: string
 }
 
@@ -310,8 +315,9 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
 // ─── Proyectos ────────────────────────────────────────────────────────────────
 
-export function getMyProjects(): Promise<PaginatedResponse<ProjectList>> {
-  return apiFetch<PaginatedResponse<ProjectList>>('/api/projects/')
+export function getMyProjects(params?: { is_archived?: boolean }): Promise<PaginatedResponse<ProjectList>> {
+  const qs = params?.is_archived !== undefined ? `?is_archived=${params.is_archived}` : ''
+  return apiFetch<PaginatedResponse<ProjectList>>(`/api/projects/${qs}`)
 }
 
 export function getProject(id: number): Promise<ProjectDetail> {
@@ -521,6 +527,22 @@ export function updateProject(id: number, data: Partial<CreateProjectPayload>): 
     method: 'PATCH',
     body: JSON.stringify(data),
   })
+}
+
+/** Archiva (true) o restaura (false) un proyecto. Solo admin / director de proyecto. */
+export function archiveProject(id: number, archived: boolean): Promise<ProjectList> {
+  return apiFetch<ProjectList>(`/api/projects/${id}/archive/`, {
+    method: 'POST',
+    body: JSON.stringify({ archived }),
+  })
+}
+
+/**
+ * Elimina un proyecto (solo admin). Si tiene registros asociados el backend responde 409:
+ * el error lleva `status === 409` y `data.blockers` = { etiqueta: cantidad }.
+ */
+export function deleteProject(id: number): Promise<void> {
+  return apiFetch<void>(`/api/projects/${id}/`, { method: 'DELETE' })
 }
 
 export function uploadProjectCover(id: number, file: File): Promise<ProjectDetail> {

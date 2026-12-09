@@ -12,6 +12,7 @@ urlpatterns = [
     path('',                           views.ProjectListCreateView.as_view(), name='project-list'),
     path('<int:pk>/',                  views.ProjectDetailView.as_view(),     name='project-detail'),
     path('<int:project_pk>/cover/',    views.upload_project_cover,            name='project-cover'),
+    path('<int:pk>/archive/',          views.ProjectArchiveView.as_view(),    name='project-archive'),
 
     # Fases
     path('<int:project_pk>/phases/',

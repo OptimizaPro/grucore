@@ -168,8 +168,11 @@ class ProjectListSerializer(serializers.ModelSerializer):
             'start_date', 'estimated_end', 'actual_end',
             'total_budget_gtq', 'total_budget_usd', 'base_currency',
             'progress_percentage', 'cover_photo_url', 'is_public_portfolio',
+            'is_archived', 'archived_at',
             'created_at',
         )
+        # Se archiva con POST /api/projects/<id>/archive/, no por PATCH
+        read_only_fields = ('is_archived', 'archived_at')
 
 
 class ProjectDetailSerializer(ProjectListSerializer):

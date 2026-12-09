@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import {
   Plus, Menu, X,AlertCircle, Loader2, TrendingUp, Calendar,CheckCircle2, PauseCircle, 
   Building2, ChevronRight,FileText, DollarSign, BarChart2,
+  MoreVertical, Archive, ArchiveRestore, Trash2, Pause, Play,
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,PieChart, Pie,
@@ -16,6 +17,7 @@ import ERPSidebar from '@/components/erp/ERPSidebar'
 import ERPAvatar from '@/components/erp/ERPAvatar'
 import {
   getMe, getMyProjects, getClients, createProject,
+  updateProject, archiveProject, deleteProject,
   type User, type ProjectList, type ClientListItem,
   type CreateProjectPayload,
 } from '@/lib/api'
@@ -336,9 +338,158 @@ function NewProjectModal({
   )
 }
 
+// ─── Project actions menu ─────────────────────────────────────────────────────
+
+type ProjectAction = 'pause' | 'activate' | 'archive' | 'unarchive' | 'delete'
+
+function ProjectActionsMenu({
+  project, isAdmin, onAction,
+}: {
+  project: ProjectList
+  isAdmin: boolean
+  onAction: (project: ProjectList, action: ProjectAction) => void
+}) {
+  const [open, setOpen] = useState(false)
+
+  const items: { action: ProjectAction; label: string; Icon: React.ElementType; danger?: boolean }[] = []
+  if (project.status === 'active') {
+    items.push({ action: 'pause', label: 'Pausar', Icon: Pause })
+  } else if (project.status !== 'completed') {
+    items.push({ action: 'activate', label: 'Activar', Icon: Play })
+  }
+  items.push(
+    project.is_archived
+      ? { action: 'unarchive', label: 'Restaurar', Icon: ArchiveRestore }
+      : { action: 'archive',   label: 'Archivar',  Icon: Archive },
+  )
+  if (isAdmin) items.push({ action: 'delete', label: 'Eliminar', Icon: Trash2, danger: true })
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Acciones del proyecto"
+        aria-expanded={open}
+        className="w-7 h-7 flex items-center justify-center rounded-full bg-[#131D28]/80 text-[#F0EDE8] hover:bg-[#131D28] shadow-sm shadow-black/30 transition-colors"
+      >
+        <MoreVertical size={14} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 mt-1 z-20 w-40 py-1 rounded-lg bg-[#1A2530] border border-[#27384A] shadow-xl shadow-black/40">
+            {items.map(({ action, label, Icon, danger }) => (
+              <button
+                key={action}
+                onClick={() => { setOpen(false); onAction(project, action) }}
+                className={cn(
+                  'w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors',
+                  danger ? 'text-red-400 hover:bg-red-500/10' : 'text-[#F0EDE8] hover:bg-[#27384A]',
+                )}
+              >
+                <Icon size={13} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ─── Delete confirmation ──────────────────────────────────────────────────────
+
+function DeleteProjectDialog({
+  project, busy, error, blockers, onCancel, onConfirm, onArchiveInstead,
+}: {
+  project: ProjectList
+  busy: boolean
+  error: string
+  blockers: Record<string, number> | null
+  onCancel: () => void
+  onConfirm: () => void
+  onArchiveInstead: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onClick={busy ? undefined : onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-md rounded-xl bg-[#1F2D3A] border border-[#27384A] p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="text-base font-semibold text-[#F0EDE8] mb-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+          {blockers ? 'No se puede eliminar' : 'Eliminar proyecto'}
+        </h3>
+
+        {blockers ? (
+          <>
+            <p className="text-sm text-[#8A95A5] mb-3">
+              <span className="text-[#F0EDE8]">{project.name}</span> tiene registros asociados que deben conservarse:
+            </p>
+            <ul className="mb-4 space-y-1">
+              {Object.entries(blockers).map(([label, count]) => (
+                <li key={label} className="flex justify-between text-xs text-[#F0EDE8] px-3 py-1.5 rounded bg-[#131D28]">
+                  <span>{label}</span>
+                  <span style={{ fontFamily: 'Space Mono, monospace' }}>{count}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-[#8A95A5] mb-5">Puedes archivarlo: deja de aparecer en el listado y se puede restaurar cuando quieras.</p>
+          </>
+        ) : (
+          <p className="text-sm text-[#8A95A5] mb-5">
+            Se eliminará <span className="text-[#F0EDE8]">{project.name}</span> junto con todo su contenido
+            (fases, tareas, documentos, notas, contactos…). Esta acción no se puede deshacer.
+          </p>
+        )}
+
+        {error && <p className="text-xs text-red-400 mb-4">{error}</p>}
+
+        <div className="flex justify-end gap-2">
+          <button
+            onClick={onCancel}
+            disabled={busy}
+            className="px-3 py-1.5 rounded-lg text-xs text-[#8A95A5] hover:text-[#F0EDE8] border border-[#27384A] transition-colors disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          {blockers ? (
+            <button
+              onClick={onArchiveInstead}
+              disabled={busy}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FF6B35] text-[#131D28] hover:bg-[#FF8557] transition-colors disabled:opacity-50"
+            >
+              {busy ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
+              Archivar proyecto
+            </button>
+          ) : (
+            <button
+              onClick={onConfirm}
+              disabled={busy}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-500 transition-colors disabled:opacity-50"
+            >
+              {busy ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+              Eliminar
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Project card ─────────────────────────────────────────────────────────────
 
-function ProjectCard({ project }: { project: ProjectList }) {
+function ProjectCard({
+  project, canManage, isAdmin, onAction,
+}: {
+  project: ProjectList
+  canManage: boolean
+  isAdmin: boolean
+  onAction: (project: ProjectList, action: ProjectAction) => void
+}) {
   const initials = project.name
     .split(' ')
     .filter(Boolean)
@@ -356,9 +507,10 @@ function ProjectCard({ project }: { project: ProjectList }) {
   }
 
   return (
-    <div className="bg-[#1F2D3A] border border-[#27384A] rounded-xl overflow-hidden hover:border-[#FF6B35]/30 transition-colors group">
-      {/* Cover */}
-      <div className="relative h-40">
+    <div className="relative bg-[#1F2D3A] border border-[#27384A] rounded-xl hover:border-[#FF6B35]/30 transition-colors group">
+      {/* Cover — la opacidad va aquí y no en la raíz: en la raíz crearía un
+          stacking context y el menú de acciones quedaría bajo las tarjetas vecinas */}
+      <div className={cn('relative h-40 rounded-t-xl overflow-hidden', project.is_archived && 'opacity-60')}>
         {project.cover_photo_url ? (
           <Image
             src={project.cover_photo_url}
@@ -381,13 +533,24 @@ function ProjectCard({ project }: { project: ProjectList }) {
             </span>
           </div>
         )}
-        <div className="absolute top-3 right-3">
+        <div className="absolute top-3 right-3 flex items-center gap-1.5">
+          {project.is_archived && (
+            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-semibold bg-[#131D28] text-[#F0EDE8] shadow-sm shadow-black/30">
+              <Archive size={10} /> Archivado
+            </span>
+          )}
           <ProjectStatusChip status={project.status} />
         </div>
       </div>
+      {/* Fuera del cover (overflow-hidden) para que el menú no se recorte */}
+      {canManage && (
+        <div className="absolute top-3 left-3 z-10">
+          <ProjectActionsMenu project={project} isAdmin={isAdmin} onAction={onAction} />
+        </div>
+      )}
 
       {/* Body */}
-      <div className="p-4">
+      <div className={cn('p-4', project.is_archived && 'opacity-70')}>
         <h3
           className="text-sm font-semibold text-[#F0EDE8] mb-0.5 line-clamp-1"
           style={{ fontFamily: 'Montserrat, sans-serif' }}
@@ -446,6 +609,15 @@ export default function ERPProyectos() {
   const [error, setError]             = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showModal, setShowModal]     = useState(false)
+  const [archiveFilter, setArchiveFilter] = useState<'current' | 'archived' | 'all'>('current')
+  const [notice, setNotice]           = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ProjectList | null>(null)
+  const [deleteBlockers, setDeleteBlockers] = useState<Record<string, number> | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [busy, setBusy]               = useState(false)
+
+  const canManage = user?.role === 'admin' || user?.role === 'project_manager'
+  const isAdmin   = user?.role === 'admin'
 
   const fetchData = useCallback(async () => {
     try {
@@ -458,7 +630,9 @@ export default function ERPProyectos() {
       }
 
       setUser(me)
-      const list = await getMyProjects()
+      const list = await getMyProjects(
+        archiveFilter === 'all' ? undefined : { is_archived: archiveFilter === 'archived' },
+      )
       setProjects(list.results)
     } catch (e: any) {
       if (e.message === 'Sesión expirada') return
@@ -466,9 +640,75 @@ export default function ERPProyectos() {
     } finally {
       setLoading(false)
     }
-  }, [router])
+  }, [router, archiveFilter])
 
   useEffect(() => { fetchData() }, [fetchData])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 4000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  async function runAction(project: ProjectList, action: ProjectAction) {
+    if (action === 'delete') {
+      setDeleteTarget(project)
+      setDeleteBlockers(null)
+      setDeleteError('')
+      return
+    }
+    try {
+      if (action === 'pause')     await updateProject(project.id, { status: 'paused' })
+      if (action === 'activate')  await updateProject(project.id, { status: 'active' })
+      if (action === 'archive')   await archiveProject(project.id, true)
+      if (action === 'unarchive') await archiveProject(project.id, false)
+      const done: Record<Exclude<ProjectAction, 'delete'>, string> = {
+        pause: 'pausado', activate: 'activado', archive: 'archivado', unarchive: 'restaurado',
+      }
+      setNotice({ kind: 'ok', text: `Proyecto "${project.name}" ${done[action]}.` })
+      await fetchData()
+    } catch (e: any) {
+      setNotice({ kind: 'error', text: e.message ?? 'No se pudo completar la acción.' })
+    }
+  }
+
+  function closeDeleteDialog() {
+    setDeleteTarget(null)
+    setDeleteBlockers(null)
+    setDeleteError('')
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    setBusy(true)
+    setDeleteError('')
+    try {
+      await deleteProject(deleteTarget.id)
+      setNotice({ kind: 'ok', text: `Proyecto "${deleteTarget.name}" eliminado.` })
+      closeDeleteDialog()
+      await fetchData()
+    } catch (e: any) {
+      if (e.status === 409 && e.data?.blockers) setDeleteBlockers(e.data.blockers)
+      else setDeleteError(e.message ?? 'No se pudo eliminar el proyecto.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function archiveInsteadOfDelete() {
+    if (!deleteTarget) return
+    setBusy(true)
+    try {
+      await archiveProject(deleteTarget.id, true)
+      setNotice({ kind: 'ok', text: `Proyecto "${deleteTarget.name}" archivado.` })
+      closeDeleteDialog()
+      await fetchData()
+    } catch (e: any) {
+      setDeleteError(e.message ?? 'No se pudo archivar el proyecto.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const activeProjects    = projects.filter((p) => p.status === 'active')
   const completedProjects = projects.filter((p) => p.status === 'completed')
@@ -692,25 +932,84 @@ export default function ERPProyectos() {
               </div>
             )}
 
+            {/* Filtro de archivo */}
+            <div className="flex items-center gap-1 mb-4 p-1 rounded-lg bg-[#1A2530] border border-[#27384A] w-fit">
+              {([
+                ['current',  'En curso'],
+                ['archived', 'Archivados'],
+                ['all',      'Todos'],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  onClick={() => setArchiveFilter(value)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
+                    archiveFilter === value ? 'bg-[#FF6B35] text-[#131D28]' : 'text-[#8A95A5] hover:text-[#F0EDE8]',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Projects grid */}
             {projects.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
-                <FileText size={40} className="text-[#27384A]" />
-                <p className="text-[#8A95A5] text-sm">No hay proyectos registrados aún.</p>
-                <button
-                  onClick={() => setShowModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#FF6B35] text-[#131D28] text-sm font-semibold rounded-lg hover:bg-[#FF8557] transition-colors"
-                >
-                  <Plus size={14} />
-                  Crear primer proyecto
-                </button>
-              </div>
+              archiveFilter === 'archived' ? (
+                <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+                  <Archive size={40} className="text-[#27384A]" />
+                  <p className="text-[#8A95A5] text-sm">No hay proyectos archivados.</p>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
+                  <FileText size={40} className="text-[#27384A]" />
+                  <p className="text-[#8A95A5] text-sm">No hay proyectos registrados aún.</p>
+                  <button
+                    onClick={() => setShowModal(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#FF6B35] text-[#131D28] text-sm font-semibold rounded-lg hover:bg-[#FF8557] transition-colors"
+                  >
+                    <Plus size={14} />
+                    Crear primer proyecto
+                  </button>
+                </div>
+              )
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {projects.map((p) => (
-                  <ProjectCard key={p.id} project={p} />
+                  <ProjectCard
+                    key={p.id}
+                    project={p}
+                    canManage={canManage}
+                    isAdmin={isAdmin}
+                    onAction={runAction}
+                  />
                 ))}
               </div>
+            )}
+
+            {notice && (
+              <div
+                role="status"
+                className={cn(
+                  'fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-lg text-xs shadow-xl shadow-black/40 border',
+                  notice.kind === 'ok'
+                    ? 'bg-[#1F2D3A] border-[#4A9E6B]/40 text-[#F0EDE8]'
+                    : 'bg-[#1F2D3A] border-red-500/40 text-red-300',
+                )}
+              >
+                {notice.text}
+              </div>
+            )}
+
+            {deleteTarget && (
+              <DeleteProjectDialog
+                project={deleteTarget}
+                busy={busy}
+                error={deleteError}
+                blockers={deleteBlockers}
+                onCancel={closeDeleteDialog}
+                onConfirm={confirmDelete}
+                onArchiveInstead={archiveInsteadOfDelete}
+              />
             )}
           </main>
         </div>
