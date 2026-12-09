@@ -15,6 +15,7 @@ supabase/.temp/
 frontend/.next/
 frontend/out/
 frontend/node_modules/
+frontend/*.tsbuildinfo
 frontend/.turbo/
 
 # ─── Python / Django ──────────────────────────────────────────────────────────
