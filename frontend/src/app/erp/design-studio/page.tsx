@@ -4,13 +4,14 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Sparkles, Menu, Loader2, AlertCircle, X, Upload,
   ImageIcon, RefreshCw, ChevronDown, Clock, CheckCircle2,
-  XCircle, ZoomIn, Info, Wand2, SlidersHorizontal,
+  XCircle, ZoomIn, Info, Wand2, SlidersHorizontal, FolderPlus, Check,
 } from 'lucide-react'
 import ERPSidebar from '@/components/erp/ERPSidebar'
 import ERPAvatar from '@/components/erp/ERPAvatar'
 import { toast } from 'sonner'
 import {
   getDesignModels, generateDesign, getDesignSession, getDesignSessions, getDesignOptions,
+  getDesignSaveProjects, saveRenderToProject, type DesignSaveProject,
   type AvailableModel, type DesignSession, type DesignOptions, type DesignFeatures, type DesignFeatureGroup,
   type SessionTypeValue, type ArchStyleValue, type ProjectTypeValue, type ModelKeyValue,
 } from '@/lib/api'
@@ -147,10 +148,131 @@ function Lightbox({ src, onClose }: { src: string; onClose: () => void }) {
   )
 }
 
+// ─── Guardar render en proyecto ───────────────────────────────────────────────
+
+function SaveToProjectModal({ session, index, onClose, onSaved }: {
+  session: DesignSession
+  index: number
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [projects, setProjects] = useState<DesignSaveProject[]>([])
+  const [loading,  setLoading]  = useState(true)
+  const [saving,   setSaving]   = useState(false)
+  const [projectId, setProjectId] = useState<number | ''>('')
+  const [title,    setTitle]    = useState(`Diseño — opción ${index + 1}`)
+  const [visible,  setVisible]  = useState(false)
+  const already = new Set((session.saved_documents ?? []).filter(d => d.render_index === index).map(d => d.project))
+
+  useEffect(() => {
+    getDesignSaveProjects(session.id)
+      .then(list => {
+        setProjects(list)
+        const first = list.find(p => p.suggested && !already.has(p.id))
+        if (first) setProjectId(first.id)
+      })
+      .catch(() => toast.error('No se pudieron cargar los proyectos'))
+      .finally(() => setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id])
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [onClose])
+
+  async function handleSave() {
+    if (!projectId) return
+    setSaving(true)
+    try {
+      const res = await saveRenderToProject(session.id, {
+        render_index: index, project: projectId, title: title.trim(), visible_to_client: visible,
+      })
+      toast.success(`Diseño guardado en «${res.project_name}»${res.visible_to_client ? ' · visible para el cliente' : ''}`)
+      onSaved()
+      onClose()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo guardar el diseño')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const inputCls = 'w-full bg-[#131D28] border border-[#2A3A4A] rounded-lg px-3 py-2 text-[12px] text-[#F0EDE8] focus:outline-none focus:border-[#FF6B35]/60'
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="w-full max-w-md rounded-2xl bg-[#1A2535] border border-[#2A3A4A] shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#2A3A4A]">
+          <div className="flex items-center gap-2">
+            <FolderPlus size={16} className="text-[#FF6B35]" />
+            <h3 className="text-[14px] font-semibold text-[#F0EDE8]" style={{ fontFamily: 'Montserrat, sans-serif' }}>Guardar en proyecto</h3>
+          </div>
+          <button onClick={onClose} className="p-1 rounded text-[#8A95A5] hover:text-[#F0EDE8]"><X size={16} /></button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="rounded-xl overflow-hidden aspect-video bg-[#131D28] border border-[#2A3A4A]">
+            <img src={session.renders_urls[index]} alt={`Opción ${index + 1}`} className="w-full h-full object-cover" />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-[#8A95A5]">Proyecto</label>
+            {loading ? (
+              <div className="flex items-center gap-2 text-[12px] text-[#8A95A5]"><Loader2 size={13} className="animate-spin" /> Cargando proyectos…</div>
+            ) : projects.length === 0 ? (
+              <p className="text-[12px] text-[#8A95A5]">No tienes proyectos disponibles.</p>
+            ) : (
+              <select value={projectId} onChange={e => setProjectId(e.target.value ? Number(e.target.value) : '')} className={`${inputCls} cursor-pointer`}>
+                <option value="">Selecciona un proyecto…</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id} disabled={already.has(p.id)}>
+                    {p.suggested ? '★ ' : ''}{p.name}{p.client_name ? ` — ${p.client_name}` : ''}{already.has(p.id) ? ' (ya guardado)' : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+            {projects.some(p => p.suggested) && (
+              <p className="text-[10px] text-[#8A95A5]">★ Proyecto creado a partir del lead vinculado a este diseño.</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-[#8A95A5]">Título del documento</label>
+            <input value={title} onChange={e => setTitle(e.target.value)} maxLength={300} className={inputCls} />
+          </div>
+
+          <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            <input type="checkbox" checked={visible} onChange={e => setVisible(e.target.checked)} className="mt-0.5 accent-[#FF6B35]" />
+            <span>
+              <span className="block text-[12px] text-[#F0EDE8]">Visible para el cliente</span>
+              <span className="block text-[10px] text-[#8A95A5]">Aparecerá en Documentos → Diseños de su portal.</span>
+            </span>
+          </label>
+        </div>
+
+        <div className="flex justify-end gap-2 px-5 py-4 border-t border-[#2A3A4A]">
+          <button onClick={onClose} className="px-3 py-2 rounded-lg text-[12px] text-[#8A95A5] hover:text-[#F0EDE8]">Cancelar</button>
+          <button
+            onClick={handleSave}
+            disabled={!projectId || saving}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FF6B35] text-[12px] font-semibold text-white hover:bg-[#FF6B35]/90 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {saving ? <Loader2 size={13} className="animate-spin" /> : <FolderPlus size={13} />}
+            Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Renders gallery ──────────────────────────────────────────────────────────
 
-function RendersGallery({ session }: { session: DesignSession }) {
+function RendersGallery({ session, onSaved }: { session: DesignSession; onSaved: () => void }) {
   const [lightbox, setLightbox] = useState<string | null>(null)
+  const [saveIndex, setSaveIndex] = useState<number | null>(null)
 
   if (session.status === 'pending' || session.status === 'generating') {
     return (
@@ -209,11 +331,32 @@ function RendersGallery({ session }: { session: DesignSession }) {
             <span className="absolute bottom-2 left-2 text-[10px] font-semibold text-white/80 bg-black/50 rounded px-1.5 py-0.5">
               Opción {i + 1}
             </span>
+            {(() => {
+              const saved = (session.saved_documents ?? []).filter(d => d.render_index === i)
+              return (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setSaveIndex(i) }}
+                  title={saved.length ? `Guardado en: ${saved.map(d => d.project_name).join(', ')}` : 'Guardar en un proyecto'}
+                  className={`absolute top-2 right-2 flex items-center gap-1 text-[10px] font-semibold rounded-md px-2 py-1 transition-opacity ${
+                    saved.length
+                      ? 'bg-[#4A9E6B] text-white'
+                      : 'bg-black/60 text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-[#FF6B35]'
+                  }`}
+                >
+                  {saved.length ? <Check size={11} /> : <FolderPlus size={11} />}
+                  {saved.length ? (saved.length === 1 ? 'En proyecto' : `En ${saved.length} proyectos`) : 'Guardar en proyecto'}
+                </button>
+              )
+            })()}
           </div>
         ))}
       </div>
 
       {lightbox && <Lightbox src={lightbox} onClose={() => setLightbox(null)} />}
+      {saveIndex !== null && (
+        <SaveToProjectModal session={session} index={saveIndex} onClose={() => setSaveIndex(null)} onSaved={onSaved} />
+      )}
     </>
   )
 }
@@ -788,7 +931,17 @@ export default function DesignStudioPage() {
                         </div>
                       </div>
                     ) : (
-                      <RendersGallery session={activeSession} />
+                      <RendersGallery
+                        session={activeSession}
+                        onSaved={() => {
+                          getDesignSession(activeSession.id)
+                            .then(updated => {
+                              setActiveSession(updated)
+                              setSessions(prev => prev.map(x => (x.id === updated.id ? updated : x)))
+                            })
+                            .catch(() => {})
+                        }}
+                      />
                     )}
                   </div>
 

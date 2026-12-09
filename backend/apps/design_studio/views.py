@@ -3,7 +3,9 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.files.storage import default_storage
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -210,3 +212,121 @@ class SessionDetailView(generics.RetrieveAPIView):
         qs = DesignSession.objects.filter(user=self.request.user)
         _expire_stale(qs)
         return qs
+
+
+# ─── Guardar renders en un proyecto ───────────────────────────────────────────
+
+def _project_queryset_for(user):
+    """Proyectos donde el usuario interno puede guardar diseños."""
+    from apps.communications.views import accessible_projects
+    return accessible_projects(user)
+
+
+class SaveProjectsView(APIView):
+    """
+    GET /api/design-studio/projects/?session=<id>
+    Proyectos disponibles para guardar renders. Si la sesión está vinculada a un
+    lead ya convertido, ese proyecto se marca como sugerido y va primero.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if request.user.is_client:
+            return Response({'detail': 'No autorizado.'}, status=status.HTTP_403_FORBIDDEN)
+
+        suggested_id = None
+        session_id = request.query_params.get('session')
+        if session_id and str(session_id).isdigit():
+            session = (
+                DesignSession.objects.filter(pk=session_id, user=request.user)
+                .select_related('lead').first()
+            )
+            if session and session.lead_id:
+                suggested_id = getattr(session.lead, 'converted_project_id', None)
+
+        qs = _project_queryset_for(request.user).select_related('client').order_by('-created_at')
+        results = [
+            {
+                'id': p.id,
+                'name': p.name,
+                'client_name': str(p.client) if p.client_id else '',
+                'suggested': p.id == suggested_id,
+            }
+            for p in qs[:300]
+        ]
+        results.sort(key=lambda r: not r['suggested'])
+        return Response(results)
+
+
+class SaveRenderToProjectView(APIView):
+    """
+    POST /api/design-studio/sessions/<pk>/save-to-project/
+    Body: { render_index, project, title?, description?, visible_to_client? }
+    Crea un Documento tipo 'render' en el proyecto apuntando a la imagen generada.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes     = [JSONParser]
+
+    def post(self, request, pk):
+        from apps.documents.models import Document, DocumentType
+
+        if request.user.is_client:
+            return Response({'detail': 'No autorizado.'}, status=status.HTTP_403_FORBIDDEN)
+
+        session = get_object_or_404(DesignSession, pk=pk, user=request.user)
+        if session.status != SessionStatus.COMPLETED or not session.renders:
+            return Response({'detail': 'La sesión no tiene renders completados.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        data = request.data
+        try:
+            index = int(data.get('render_index'))
+        except (TypeError, ValueError):
+            return Response({'detail': 'render_index inválido.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not 0 <= index < len(session.renders):
+            return Response({'detail': 'render_index fuera de rango.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        project = _project_queryset_for(request.user).filter(pk=data.get('project')).first()
+        if project is None:
+            return Response({'detail': 'Proyecto no encontrado o sin acceso.'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = DesignSessionSerializer(session, context={'request': request})
+        file_url = serializer.get_renders_urls(session)[index]
+
+        existing = Document.objects.filter(project=project, file_url=file_url).first()
+        if existing:
+            return Response(
+                {'detail': 'Este diseño ya está guardado en el proyecto.', 'document': existing.id},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        path = session.renders[index]
+        try:
+            size_kb = default_storage.size(path) // 1024
+        except Exception:  # noqa: BLE001 — el tamaño es informativo
+            size_kb = 0
+
+        style_label = session.get_style_display()
+        title = (str(data.get('title') or '').strip()
+                 or f'Diseño {style_label} — opción {index + 1}')[:300]
+        description = str(data.get('description') or '').strip() or (
+            f'{session.get_session_type_display()} · {session.get_project_type_display()} · '
+            f'{style_label} · generado con {session.get_model_key_display()}'
+        )
+
+        doc = Document.objects.create(
+            project=project,
+            document_type=DocumentType.RENDER,
+            title=title,
+            description=description[:2000],
+            file_url=file_url,
+            file_name=Path(path).name,
+            file_size_kb=size_kb,
+            uploaded_by=request.user,
+            tags=['design_studio', f'session:{session.id}', f'opcion:{index + 1}'],
+            visible_to_client=bool(data.get('visible_to_client', False)),
+        )
+        return Response(
+            {'document': doc.id, 'project': project.id, 'project_name': project.name,
+             'render_index': index, 'visible_to_client': doc.visible_to_client},
+            status=status.HTTP_201_CREATED,
+        )

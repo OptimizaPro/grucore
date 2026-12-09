@@ -36,6 +36,7 @@ const DOC_TYPES: { value: DocumentType; label: string }[] = [
   { value: 'specification', label: 'Especificación' },
   { value: 'report',        label: 'Reporte' },
   { value: 'permit',        label: 'Permiso' },
+  { value: 'render',        label: 'Render / Diseño' },
   { value: 'other',         label: 'Otro' },
 ]
 
@@ -45,6 +46,7 @@ const DOC_TYPE_COLORS: Record<DocumentType, string> = {
   specification: '#4A9E6B',
   report:        '#F59E0B',
   permit:        '#8B5CF6',
+  render:        '#FF6B35',
   other:         '#8A95A5',
 }
 
@@ -451,9 +453,15 @@ export default function ERPDocumentosPage() {
                       const color = DOC_TYPE_COLORS[doc.document_type]
                       return (
                         <div key={doc.id} className={cn('flex items-start gap-4 p-4 rounded-xl bg-[#1F2D3A] border border-[#27384A] hover:border-[#FF6B35]/20 transition-colors', doc.is_archived && 'opacity-50')}>
-                          <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${color}20` }}>
-                            <FileText size={16} style={{ color }} />
-                          </div>
+                          {doc.document_type === 'render' && doc.file_url ? (
+                            <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="w-24 aspect-video rounded-lg overflow-hidden flex-shrink-0 border border-[#27384A] bg-[#131D28]">
+                              <img src={doc.file_url} alt={doc.title} className="w-full h-full object-cover" loading="lazy" />
+                            </a>
+                          ) : (
+                            <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${color}20` }}>
+                              <FileText size={16} style={{ color }} />
+                            </div>
+                          )}
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start gap-2 flex-wrap">
                               <span className="text-[10px] px-2 py-0.5 rounded-full font-medium" style={{ background: `${color}20`, color }}>
