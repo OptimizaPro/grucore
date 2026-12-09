@@ -36,7 +36,7 @@ function fmtDate(d: string | null | undefined) {
 function ProjectStatusChip({ status }: { status: string }) {
   const map: Record<string, { label: string; cls: string }> = {
     draft:     { label: 'Borrador',    cls: 'bg-[#4A5568]/20 text-[#8A95A5]' },
-    active:    { label: 'Activo',      cls: 'bg-[#FF6B35]/15 text-[#FF6B35]' },
+    active:    { label: 'Activo',      cls: 'bg-[#FF6B35] text-white font-semibold shadow-sm shadow-black/30' },
     paused:    { label: 'En pausa',    cls: 'bg-amber-500/15 text-amber-400' },
     completed: { label: 'Completado',  cls: 'bg-[#4A9E6B]/15 text-[#4A9E6B]' },
     cancelled: { label: 'Cancelado',   cls: 'bg-red-500/15 text-red-400' },
