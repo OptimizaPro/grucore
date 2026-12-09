@@ -91,6 +91,10 @@ class Project(models.Model):
     project_type     = models.CharField(max_length=20, choices=ProjectType.choices, default=ProjectType.RESIDENTIAL, verbose_name='Tipo de proyecto')
     status           = models.CharField(max_length=20, choices=ProjectStatus.choices, default=ProjectStatus.DRAFT, verbose_name='Estado del proyecto')
 
+    # Archivo — independiente del estado (un proyecto completado puede archivarse)
+    is_archived      = models.BooleanField(default=False, db_index=True, verbose_name='Archivado')
+    archived_at      = models.DateTimeField(null=True, blank=True, verbose_name='Archivado el')
+
     # Ubicación
     address          = models.TextField(blank=True, verbose_name='Dirección de la obra')
     city             = models.CharField(max_length=100, blank=True, default='Ciudad de Guatemala')

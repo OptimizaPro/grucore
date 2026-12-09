@@ -156,8 +156,8 @@ class ProjectNoteInline(StackedInline):
 
 @admin.register(Project)
 class ProjectAdmin(CRUDActionsMixin, ModelAdmin):
-    list_display        = ('name', 'client', 'project_type', 'status', 'project_manager', 'start_date', 'is_public_portfolio')
-    list_filter         = ('project_type', 'status', 'is_public_portfolio')
+    list_display        = ('name', 'client', 'project_type', 'status', 'is_archived', 'project_manager', 'start_date', 'is_public_portfolio')
+    list_filter         = ('project_type', 'status', 'is_archived', 'is_public_portfolio')
     search_fields       = ('name', 'client__name', 'address')
     prepopulated_fields = {'slug': ('name',)}
     inlines             = [PhaseInline, MilestoneInline, ProjectContactInline, ProjectNoteInline]

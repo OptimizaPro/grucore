@@ -60,7 +60,7 @@ class ClientDetailView(generics.RetrieveUpdateDestroyAPIView):
 class ProjectListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
     filter_backends    = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields   = ['status', 'project_type', 'is_public_portfolio']
+    filterset_fields   = ['status', 'project_type', 'is_public_portfolio', 'is_archived']
     search_fields      = ['name', 'client__name', 'address']
     ordering_fields    = ['created_at', 'start_date', 'status']
     ordering           = ['-created_at']
@@ -128,6 +128,29 @@ class ProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
                 status=status.HTTP_409_CONFLICT,
             )
         return super().destroy(request, *args, **kwargs)
+
+
+class ProjectArchiveView(APIView):
+    """
+    POST /api/projects/<pk>/archive/   Body: { "archived": true | false }
+    Archiva o restaura un proyecto. Solo admin y director de proyecto.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        if request.user.role not in ('admin', 'project_manager'):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Solo un administrador o director de proyecto puede archivar proyectos.')
+
+        project  = get_object_or_404(Project, pk=pk)
+        archived = request.data.get('archived', True)
+        if not isinstance(archived, bool):
+            return Response({'detail': '"archived" debe ser true o false.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        project.is_archived = archived
+        project.archived_at = timezone.now() if archived else None
+        project.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
+        return Response(ProjectListSerializer(project, context={'request': request}).data)
 
 
 # Relaciones que impiden borrar un proyecto (related_name → etiqueta legible).
