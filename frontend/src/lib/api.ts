@@ -370,6 +370,104 @@ export function getMessageInbox(): Promise<{ results: InboxConversation[]; total
   return apiFetch(`/api/messages/inbox/`)
 }
 
+// ─── Dashboard ERP ────────────────────────────────────────────────────────────
+
+export type ProjectHealthLevel = 'ok' | 'warning' | 'critical'
+
+export interface DashboardProjectHealth {
+  id: number
+  name: string
+  client_name: string
+  progress_pct: number
+  start_date: string | null
+  estimated_end: string | null
+  days_left: number | null
+  health: ProjectHealthLevel
+  reasons: string[]
+  // Solo para roles con acceso financiero
+  contract_value?: number
+  budget_cost?: number
+  actual_cost?: number
+  cost_used_pct?: number | null
+  invoiced?: number
+  invoiced_pct?: number | null
+  gross_margin_pct?: number | null
+}
+
+export interface DashboardAttentionItem {
+  kind: 'rfi' | 'change_order' | 'milestone' | 'punch'
+  title: string
+  project_id: number
+  project_name: string
+  date: string | null
+  overdue: boolean
+}
+
+export interface DashboardSummary {
+  generated_at: string
+  can_view_financials: boolean
+  projects_by_status: Record<string, number>
+  projects_health: DashboardProjectHealth[]
+  attention: {
+    counts: {
+      rfis_open: number
+      rfis_overdue: number
+      punch_open: number
+      punch_overdue: number
+      change_orders_pending: number
+      submittals_pending: number
+      milestones_pending: number
+      unread_messages: number
+      expenses_pending?: number
+    }
+    items: DashboardAttentionItem[]
+  }
+  operations: {
+    week_start: string
+    hours_week: number
+    overtime_week: number
+    workers_week: number
+    hours_by_project: { project_id: number; project_name: string; hours: number }[]
+    low_stock_count: number
+    low_stock_items: { id: number; name: string; stock: number; min: number; unit: string }[]
+  }
+  kpis?: {
+    active_projects: number
+    at_risk_projects: number
+    contract_value_active: number
+    invoiced_total: number
+    collected_total: number
+    collection_rate_pct: number | null
+    ar_outstanding: number
+    ar_overdue: number
+    avg_gross_margin_pct: number | null
+  }
+  cash_flow?: {
+    milestones_buckets: { overdue: number; d30: number; d60: number; d90: number }
+    upcoming_milestones: {
+      id: number; name: string; project_id: number; project_name: string
+      amount: number; due_date: string; days: number; status: string
+    }[]
+    ar_aging: { current: number; '1_30': number; '31_60': number; '61_90': number; over_90: number; total: number }
+    monthly_trend: { month: string; invoiced: number; collected: number }[]
+  }
+  commercial?: {
+    leads_active: number
+    leads_hot: number
+    pipeline_value: number
+    leads_won_90d: number
+    leads_lost_90d: number
+    win_rate_pct: number | null
+    quotes_sent_open: number
+    quotes_approved_90d: number
+    quotes_rejected_90d: number
+  }
+}
+
+export function getDashboardSummary(): Promise<DashboardSummary> {
+  return apiFetch<DashboardSummary>(`/api/dashboard/summary/`)
+}
+
 export function markInboxProjectRead(projectId: number): Promise<{ updated: number }> {
   return apiFetch(`/api/messages/inbox/${projectId}/read/`, { method: 'POST' })
 }

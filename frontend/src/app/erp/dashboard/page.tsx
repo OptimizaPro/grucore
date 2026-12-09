@@ -1,506 +1,210 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Plus, Menu, X,AlertCircle, Loader2, TrendingUp, Calendar,CheckCircle2, PauseCircle, 
-  Building2, ChevronRight,FileText, DollarSign, BarChart2,
+  Menu, AlertCircle, Loader2, AlertTriangle, CheckCircle2, ChevronRight, FolderKanban,
+  DollarSign, Receipt, Wallet, Percent, CalendarClock, HelpCircle, FileDiff, Flag,
+  ClipboardX, MessageSquare, FileCheck2, HardHat, Clock, PackageX, Target, Flame,
+  RefreshCw, TrendingUp,
 } from 'lucide-react'
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,PieChart, Pie,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { cn } from '@/lib/utils'
 import ERPSidebar from '@/components/erp/ERPSidebar'
 import ERPAvatar from '@/components/erp/ERPAvatar'
 import {
-  getMe, getMyProjects, getClients, createProject,
-  type User, type ProjectList, type ClientListItem,
-  type CreateProjectPayload,
+  getMe, getDashboardSummary,
+  type User, type DashboardSummary, type DashboardProjectHealth, type DashboardAttentionItem,
 } from '@/lib/api'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function fmtGtq(val: string | number) {
-  return `Q ${Number(val).toLocaleString('es-GT', { minimumFractionDigits: 0 })}`
+const MONO = { fontFamily: 'Space Mono, monospace' }
+const HEAD = { fontFamily: 'Montserrat, sans-serif' }
+
+function fmtGtq(val: number | null | undefined) {
+  return `Q ${Number(val ?? 0).toLocaleString('es-GT', { maximumFractionDigits: 0 })}`
+}
+
+function fmtGtqShort(val: number) {
+  if (Math.abs(val) >= 1_000_000) return `Q${(val / 1_000_000).toFixed(1)}M`
+  if (Math.abs(val) >= 1_000) return `Q${(val / 1_000).toFixed(0)}k`
+  return `Q${val.toFixed(0)}`
 }
 
 function fmtDate(d: string | null | undefined) {
   if (!d) return '—'
-  return new Date(d).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })
+  return new Date(`${d}T00:00:00`).toLocaleDateString('es-GT', { day: '2-digit', month: 'short' })
 }
 
-// ─── Status chip ─────────────────────────────────────────────────────────────
-
-function ProjectStatusChip({ status }: { status: string }) {
-  const map: Record<string, { label: string; cls: string }> = {
-    draft:     { label: 'Borrador',    cls: 'bg-[#4A5568]/20 text-[#8A95A5]' },
-    active:    { label: 'Activo',      cls: 'bg-[#FF6B35]/15 text-[#FF6B35]' },
-    paused:    { label: 'En pausa',    cls: 'bg-amber-500/15 text-amber-400' },
-    completed: { label: 'Completado',  cls: 'bg-[#4A9E6B]/15 text-[#4A9E6B]' },
-    cancelled: { label: 'Cancelado',   cls: 'bg-red-500/15 text-red-400' },
-  }
-  const { label, cls } = map[status] ?? map.draft
-  return (
-    <span className={`inline-flex items-center text-[10px] px-2 py-0.5 rounded-full font-medium ${cls}`}>
-      {label}
-    </span>
-  )
+function fmtPct(v: number | null | undefined) {
+  return v === null || v === undefined ? '—' : `${v.toFixed(v % 1 === 0 ? 0 : 1)}%`
 }
 
-// ─── Project type labels ──────────────────────────────────────────────────────
+const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
-const PROJECT_TYPES = [
-  { value: 'residential',    label: 'Residencial' },
-  { value: 'commercial',     label: 'Comercial' },
-  { value: 'industrial',     label: 'Industrial' },
-  { value: 'renovation',     label: 'Remodelación' },
-  { value: 'kitchens_baths', label: 'Cocinas y Baños' },
-  { value: 'design_build',   label: 'Diseño y construcción' },
-]
+const HEALTH = {
+  ok:       { label: 'En curso', dot: '#4A9E6B', cls: 'bg-[#4A9E6B]/15 text-[#4A9E6B]' },
+  warning:  { label: 'Atención', dot: '#F59E0B', cls: 'bg-amber-500/15 text-amber-400' },
+  critical: { label: 'En riesgo', dot: '#EF4444', cls: 'bg-red-500/15 text-red-400' },
+} as const
 
-// ─── New project modal ────────────────────────────────────────────────────────
+// ─── Building blocks ─────────────────────────────────────────────────────────
 
-function NewProjectModal({
-  onClose,
-  onSuccess,
-}: {
-  onClose: () => void
-  onSuccess: () => void
+function Card({ title, action, children, className }: {
+  title: string
+  action?: React.ReactNode
+  children: React.ReactNode
+  className?: string
 }) {
-  const [clients, setClients]   = useState<ClientListItem[]>([])
-  const [loading, setLoading]   = useState(false)
-  const [saving, setSaving]     = useState(false)
-  const [error, setError]       = useState('')
-
-  const [form, setForm] = useState<{
-    name: string
-    client: string
-    project_type: string
-    status: string
-    address: string
-    city: string
-    total_budget_gtq: string
-    start_date: string
-    estimated_end: string
-    description: string
-  }>({
-    name: '',
-    client: '',
-    project_type: 'residential',
-    status: 'draft',
-    address: '',
-    city: 'Guatemala',
-    total_budget_gtq: '',
-    start_date: '',
-    estimated_end: '',
-    description: '',
-  })
-
-  useEffect(() => {
-    setLoading(true)
-    getClients()
-      .then((r) => setClients(r.results))
-      .catch(() => setError('No se pudieron cargar los clientes.'))
-      .finally(() => setLoading(false))
-  }, [])
-
-  function set(key: string, val: string) {
-    setForm((f) => ({ ...f, [key]: val }))
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!form.client) { setError('Selecciona un cliente.'); return }
-    if (!form.total_budget_gtq) { setError('Ingresa el presupuesto.'); return }
-
-    setSaving(true)
-    setError('')
-    try {
-      const payload: CreateProjectPayload = {
-        name: form.name,
-        client: Number(form.client),
-        project_type: form.project_type,
-        status: form.status,
-        address: form.address || undefined,
-        city: form.city || undefined,
-        total_budget_gtq: form.total_budget_gtq,
-        start_date: form.start_date || null,
-        estimated_end: form.estimated_end || null,
-        description: form.description || undefined,
-      }
-      await createProject(payload)
-      onSuccess()
-    } catch (e: any) {
-      setError(e.message ?? 'Error al crear el proyecto.')
-      setSaving(false)
-    }
-  }
-
-  const inputCls =
-    'w-full bg-[#131D28] border border-[#27384A] rounded-lg px-4 py-2.5 text-sm text-[#F0EDE8] placeholder:text-[#4A5568] focus:outline-none focus:border-[#FF6B35]/60 transition-colors'
-  const labelCls = 'block text-xs text-[#8A95A5] mb-1.5 font-medium'
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-
-      <div className="relative z-10 w-full max-w-2xl bg-[#1F2D3A] border border-[#27384A] rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-[#27384A] flex items-center justify-between flex-shrink-0">
-          <div>
-            <p className="text-[10px] text-[#FF6B35] uppercase tracking-widest mb-0.5" style={{ fontFamily: 'Space Mono, monospace' }}>
-              ERP · Proyectos
-            </p>
-            <h2 className="text-lg font-semibold text-[#F0EDE8]" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              Nuevo proyecto
-            </h2>
-          </div>
-          <button onClick={onClose} className="text-[#8A95A5] hover:text-[#F0EDE8] transition-colors">
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="overflow-y-auto flex-1 p-6">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 size={24} className="animate-spin text-[#FF6B35]" />
-            </div>
-          ) : (
-            <form id="new-project-form" onSubmit={handleSubmit} className="space-y-5">
-              {error && (
-                <div className="flex items-center gap-3 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">
-                  <AlertCircle size={14} className="flex-shrink-0" />
-                  {error}
-                </div>
-              )}
-
-              {/* Nombre */}
-              <div>
-                <label className={labelCls}>Nombre del proyecto <span className="text-[#FF6B35]">*</span></label>
-                <input
-                  required
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => set('name', e.target.value)}
-                  className={inputCls}
-                  placeholder="Ej. Residencia García — Zona 15"
-                />
-              </div>
-
-              {/* Cliente + Tipo en grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>Cliente <span className="text-[#FF6B35]">*</span></label>
-                  <select
-                    required
-                    value={form.client}
-                    onChange={(e) => set('client', e.target.value)}
-                    className={cn(inputCls, 'cursor-pointer')}
-                  >
-                    <option value="">Seleccionar cliente…</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={labelCls}>Tipo de proyecto</label>
-                  <select
-                    value={form.project_type}
-                    onChange={(e) => set('project_type', e.target.value)}
-                    className={cn(inputCls, 'cursor-pointer')}
-                  >
-                    {PROJECT_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>{t.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Estado + Ciudad */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>Estado inicial</label>
-                  <select
-                    value={form.status}
-                    onChange={(e) => set('status', e.target.value)}
-                    className={cn(inputCls, 'cursor-pointer')}
-                  >
-                    <option value="draft">Borrador</option>
-                    <option value="active">Activo</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelCls}>Ciudad</label>
-                  <input
-                    type="text"
-                    value={form.city}
-                    onChange={(e) => set('city', e.target.value)}
-                    className={inputCls}
-                    placeholder="Guatemala"
-                  />
-                </div>
-              </div>
-
-              {/* Dirección */}
-              <div>
-                <label className={labelCls}>Dirección</label>
-                <input
-                  type="text"
-                  value={form.address}
-                  onChange={(e) => set('address', e.target.value)}
-                  className={inputCls}
-                  placeholder="Zona, colonia, dirección exacta…"
-                />
-              </div>
-
-              {/* Presupuesto */}
-              <div>
-                <label className={labelCls}>Presupuesto total (GTQ) <span className="text-[#FF6B35]">*</span></label>
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.total_budget_gtq}
-                  onChange={(e) => set('total_budget_gtq', e.target.value)}
-                  className={inputCls}
-                  placeholder="0.00"
-                />
-              </div>
-
-              {/* Fechas */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>Fecha de inicio</label>
-                  <input
-                    type="date"
-                    value={form.start_date}
-                    onChange={(e) => set('start_date', e.target.value)}
-                    className={cn(inputCls, 'cursor-pointer')}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Entrega estimada</label>
-                  <input
-                    type="date"
-                    value={form.estimated_end}
-                    onChange={(e) => set('estimated_end', e.target.value)}
-                    className={cn(inputCls, 'cursor-pointer')}
-                  />
-                </div>
-              </div>
-
-              {/* Descripción */}
-              <div>
-                <label className={labelCls}>Descripción</label>
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  onChange={(e) => set('description', e.target.value)}
-                  className={cn(inputCls, 'resize-none')}
-                  placeholder="Descripción general del proyecto, alcance, especificaciones…"
-                />
-              </div>
-            </form>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#27384A] flex gap-3 justify-end flex-shrink-0">
-          <button
-            onClick={onClose}
-            className="px-5 py-2.5 border border-[#27384A] text-sm text-[#8A95A5] rounded-lg hover:text-[#F0EDE8] hover:border-[#FF6B35]/30 transition-colors"
-          >
-            Cancelar
-          </button>
-          <button
-            form="new-project-form"
-            type="submit"
-            disabled={saving || loading}
-            className="px-6 py-2.5 bg-[#FF6B35] text-[#131D28] text-sm font-semibold rounded-lg hover:bg-[#FF8557] disabled:opacity-60 transition-colors flex items-center gap-2"
-          >
-            {saving ? (
-              <><Loader2 size={14} className="animate-spin" /> Creando…</>
-            ) : (
-              <><Plus size={14} /> Crear proyecto</>
-            )}
-          </button>
-        </div>
+    <section className={cn('p-5 rounded-xl bg-[#1F2D3A] border border-[#27384A] flex flex-col min-w-0', className)}>
+      <div className="flex items-center justify-between mb-4 gap-2">
+        <h2 className="text-xs font-semibold text-[#F0EDE8]" style={HEAD}>{title}</h2>
+        {action}
       </div>
+      {children}
+    </section>
+  )
+}
+
+function Kpi({ label, value, sub, Icon, color, tone }: {
+  label: string
+  value: string
+  sub?: string
+  Icon: React.ElementType
+  color: string
+  tone?: 'bad' | 'good'
+}) {
+  return (
+    <div className="p-4 rounded-xl bg-[#1F2D3A] border border-[#27384A] min-w-0">
+      <div className="flex items-start justify-between mb-3 gap-2">
+        <p className="text-[10px] text-[#8A95A5] leading-tight">{label}</p>
+        <Icon size={13} style={{ color }} className="flex-shrink-0" />
+      </div>
+      <p className="text-lg font-semibold truncate text-[#F0EDE8]" style={MONO}>{value}</p>
+      {sub && (
+        <p className={cn(
+          'text-[10px] mt-1 truncate',
+          tone === 'bad' ? 'text-red-400' : tone === 'good' ? 'text-[#4A9E6B]' : 'text-[#8A95A5]',
+        )}>
+          {sub}
+        </p>
+      )}
     </div>
   )
 }
 
-// ─── Project card ─────────────────────────────────────────────────────────────
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs text-[#8A95A5] text-center py-8">{children}</p>
+}
 
-function ProjectCard({ project }: { project: ProjectList }) {
-  const initials = project.name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
+function MiniBar({ pct, color }: { pct: number; color: string }) {
+  return (
+    <div className="h-1.5 rounded-full bg-[#27384A] overflow-hidden">
+      <div className="h-full rounded-full" style={{ width: `${Math.min(Math.max(pct, 0), 100)}%`, background: color }} />
+    </div>
+  )
+}
 
-  const gradients: Record<string, string> = {
-    active:    'from-[#FF6B35]/30 to-[#FF6B35]/5',
-    completed: 'from-[#4A9E6B]/30 to-[#4A9E6B]/5',
-    paused:    'from-amber-500/30 to-amber-500/5',
-    draft:     'from-[#4A5568]/30 to-[#4A5568]/5',
-    cancelled: 'from-red-500/30 to-red-500/5',
-  }
+// ─── Project health table ────────────────────────────────────────────────────
+
+function ProjectHealthRow({ p, financial }: { p: DashboardProjectHealth; financial: boolean }) {
+  const h = HEALTH[p.health]
+  const costPct = p.cost_used_pct ?? null
+  const costColor = costPct === null ? '#8A95A5' : costPct > 100 ? '#EF4444' : costPct > p.progress_pct + 15 ? '#F59E0B' : '#4A9E6B'
 
   return (
-    <div className="bg-[#1F2D3A] border border-[#27384A] rounded-xl overflow-hidden hover:border-[#FF6B35]/30 transition-colors group">
-      {/* Cover */}
-      <div className="relative h-40">
-        {project.cover_photo_url ? (
-          <Image
-            src={project.cover_photo_url}
-            alt={project.name}
-            fill
-            className="object-cover transition-transform duration-300 group-hover:scale-105"
-            sizes="(max-width: 768px) 100vw, 33vw"
-          />
-        ) : (
-          <div className={`w-full h-full bg-gradient-to-br ${gradients[project.status] ?? gradients.draft} flex items-center justify-center`}>
-            <span
-              className="text-4xl font-bold"
-              style={{
-                fontFamily: 'Montserrat, sans-serif',
-                color: 'transparent',
-                WebkitTextStroke: '1px rgba(255,107,53,0.4)',
-              }}
-            >
-              {initials}
-            </span>
-          </div>
+    <Link
+      href={`/erp/proyectos/${p.id}`}
+      className="grid grid-cols-12 gap-3 items-center px-3 py-3 rounded-lg hover:bg-[#131D28]/60 transition-colors group"
+    >
+      <div className="col-span-12 sm:col-span-4 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: h.dot }} />
+          <p className="text-xs font-medium text-[#F0EDE8] truncate group-hover:text-[#FF6B35] transition-colors">{p.name}</p>
+        </div>
+        <p className="text-[10px] text-[#8A95A5] truncate pl-4">{p.client_name}</p>
+        {p.reasons.length > 0 && (
+          <p className="text-[10px] pl-4 mt-0.5 truncate" style={{ color: h.dot }} title={p.reasons.join(' · ')}>
+            {p.reasons[0]}{p.reasons.length > 1 ? ` (+${p.reasons.length - 1})` : ''}
+          </p>
         )}
-        <div className="absolute top-3 right-3">
-          <ProjectStatusChip status={project.status} />
-        </div>
       </div>
 
-      {/* Body */}
-      <div className="p-4">
-        <h3
-          className="text-sm font-semibold text-[#F0EDE8] mb-0.5 line-clamp-1"
-          style={{ fontFamily: 'Montserrat, sans-serif' }}
-        >
-          {project.name}
-        </h3>
-        <p className="text-xs text-[#8A95A5] mb-3">{project.client_name}</p>
-
-        {/* Progress bar */}
-        <div className="mb-3">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] text-[#8A95A5]">Avance</p>
-            <p className="text-[10px] text-[#FF6B35]" style={{ fontFamily: 'Space Mono, monospace' }}>
-              {project.progress_percentage}%
-            </p>
-          </div>
-          <div className="h-1.5 rounded-full bg-[#27384A] overflow-hidden">
-            <div
-              className="h-full bg-[#FF6B35] rounded-full transition-all"
-              style={{ width: `${project.progress_percentage}%` }}
-            />
-          </div>
+      <div className="col-span-6 sm:col-span-3">
+        <div className="flex justify-between text-[10px] mb-1">
+          <span className="text-[#8A95A5]">Avance</span>
+          <span className="text-[#F0EDE8]" style={MONO}>{p.progress_pct}%</span>
         </div>
-
-        {/* Meta row */}
-        <div className="flex items-center justify-between text-[10px] text-[#8A95A5] mb-4">
-          <span className="flex items-center gap-1" style={{ fontFamily: 'Space Mono, monospace' }}>
-            {fmtGtq(project.total_budget_gtq)}
-          </span>
-          <span className="flex items-center gap-1">
-            <Calendar size={9} />
-            {fmtDate(project.start_date)} → {fmtDate(project.estimated_end)}
-          </span>
-        </div>
-
-        {/* CTA */}
-        <Link
-          href={`/erp/projects/${project.id}`}
-          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border-1 border-[#3D5166] text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors"
-        >
-          Ver proyecto
-          <ChevronRight size={11} />
-        </Link>
+        <MiniBar pct={p.progress_pct} color="#FF6B35" />
       </div>
-    </div>
+
+      {financial ? (
+        <div className="col-span-6 sm:col-span-3">
+          <div className="flex justify-between text-[10px] mb-1">
+            <span className="text-[#8A95A5]">Costo / ppto.</span>
+            <span style={{ ...MONO, color: costColor }}>{fmtPct(costPct)}</span>
+          </div>
+          <MiniBar pct={costPct ?? 0} color={costColor} />
+        </div>
+      ) : (
+        <div className="col-span-6 sm:col-span-3" />
+      )}
+
+      <div className="col-span-12 sm:col-span-2 flex sm:flex-col sm:items-end justify-between gap-1">
+        <span className={cn('inline-flex text-[10px] px-2 py-0.5 rounded-full font-medium', h.cls)}>{h.label}</span>
+        <span className="text-[10px] text-[#8A95A5]" style={MONO}>
+          {p.days_left === null ? 'Sin fecha' : p.days_left < 0 ? `${-p.days_left}d tarde` : `${p.days_left}d`}
+        </span>
+      </div>
+    </Link>
   )
 }
 
-// ─── Dashboard page ───────────────────────────────────────────────────────────
+// ─── Attention list ──────────────────────────────────────────────────────────
+
+const ATTENTION_ICON: Record<DashboardAttentionItem['kind'], React.ElementType> = {
+  rfi: HelpCircle,
+  change_order: FileDiff,
+  milestone: Flag,
+  punch: ClipboardX,
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function ERPDashboard() {
   const router = useRouter()
   const [user, setUser]               = useState<User | null>(null)
-  const [projects, setProjects]       = useState<ProjectList[]>([])
+  const [data, setData]               = useState<DashboardSummary | null>(null)
   const [loading, setLoading]         = useState(true)
+  const [refreshing, setRefreshing]   = useState(false)
   const [error, setError]             = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [showModal, setShowModal]     = useState(false)
 
   const fetchData = useCallback(async () => {
     try {
       const me = await getMe()
-
-      // Guard: redirect client portal users
       if (me.role === 'client_portal') {
         router.push('/portal')
         return
       }
-
       setUser(me)
-      const list = await getMyProjects()
-      setProjects(list.results)
+      setData(await getDashboardSummary())
+      setError('')
     } catch (e: any) {
       if (e.message === 'Sesión expirada') return
-      setError(e.message ?? 'Error al cargar datos')
+      setError(e.message ?? 'Error al cargar el dashboard')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [router])
 
   useEffect(() => { fetchData() }, [fetchData])
-
-  const activeProjects    = projects.filter((p) => p.status === 'active')
-  const completedProjects = projects.filter((p) => p.status === 'completed')
-  const pausedProjects    = projects.filter((p) => p.status === 'paused' || p.status === 'draft')
-  const totalBudget       = projects.reduce((s, p) => s + Number(p.total_budget_gtq), 0)
-  const avgProgress       = projects.length
-    ? Math.round(projects.reduce((s, p) => s + p.progress_percentage, 0) / projects.length)
-    : 0
-
-  const stats = [
-    { label: 'Total proyectos',     value: projects.length,            Icon: Building2,   color: '#F0EDE8' },
-    { label: 'Activos',             value: activeProjects.length,      Icon: TrendingUp,  color: '#FF6B35' },
-    { label: 'Completados',         value: completedProjects.length,   Icon: CheckCircle2,color: '#4A9E6B' },
-    { label: 'En pausa / borrador', value: pausedProjects.length,      Icon: PauseCircle, color: '#8A95A5' },
-    { label: 'Presupuesto total',   value: fmtGtq(totalBudget),        Icon: DollarSign,  color: '#6B8CFF' },
-    { label: 'Avance promedio',     value: `${avgProgress}%`,          Icon: BarChart2,   color: '#FF6B35' },
-  ]
-
-  const budgetChartData = projects
-    .filter((p) => Number(p.total_budget_gtq) > 0)
-    .sort((a, b) => Number(b.total_budget_gtq) - Number(a.total_budget_gtq))
-    .slice(0, 8)
-    .map((p) => ({
-      name: p.name.split(' ').slice(0, 3).join(' '),
-      budget: Number(p.total_budget_gtq),
-      progress: p.progress_percentage,
-    }))
-
-  const statusPieData = [
-    { name: 'Activos',    value: activeProjects.length,    color: '#FF6B35' },
-    { name: 'Completados',value: completedProjects.length, color: '#4A9E6B' },
-    { name: 'En pausa',   value: pausedProjects.length,    color: '#8A95A5' },
-  ].filter((d) => d.value > 0)
 
   const initials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() || 'ST'
@@ -511,18 +215,18 @@ export default function ERPDashboard() {
       <div className="min-h-screen bg-[#131D28] flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <Loader2 size={32} className="animate-spin text-[#FF6B35]" />
-          <p className="text-sm text-[#8A95A5]">Cargando panel…</p>
+          <p className="text-sm text-[#8A95A5]">Cargando dashboard…</p>
         </div>
       </div>
     )
   }
 
-  if (error) {
+  if (error || !data) {
     return (
       <div className="min-h-screen bg-[#131D28] flex items-center justify-center">
         <div className="text-center space-y-4">
           <AlertCircle size={32} className="text-red-400 mx-auto" />
-          <p className="text-sm text-[#8A95A5]">{error}</p>
+          <p className="text-sm text-[#8A95A5]">{error || 'Sin datos'}</p>
           <button
             onClick={() => window.location.reload()}
             className="px-4 py-2 bg-[#FF6B35] text-[#131D28] text-sm font-semibold rounded-lg"
@@ -534,186 +238,442 @@ export default function ERPDashboard() {
     )
   }
 
+  const fin      = data.can_view_financials
+  const k        = data.kpis
+  const cf       = data.cash_flow
+  const com      = data.commercial
+  const att      = data.attention.counts
+  const ops      = data.operations
+  const health   = data.projects_health
+  const atRisk   = health.filter((p) => p.health !== 'ok').length
+  const pendingTotal =
+    att.rfis_open + att.change_orders_pending + att.milestones_pending +
+    att.punch_overdue + att.submittals_pending + (att.expenses_pending ?? 0)
+
+  const trend = (cf?.monthly_trend ?? []).map((m) => ({
+    ...m,
+    label: MONTHS[Number(m.month.slice(5, 7)) - 1],
+  }))
+
+  const attentionChips = [
+    { label: 'RFIs abiertos',         value: att.rfis_open,             warn: att.rfis_overdue,  Icon: HelpCircle },
+    { label: 'Órdenes de cambio',     value: att.change_orders_pending, warn: 0,                 Icon: FileDiff },
+    { label: 'Hitos por aprobar',     value: att.milestones_pending,    warn: 0,                 Icon: Flag },
+    { label: 'Punch vencidos',        value: att.punch_overdue,         warn: att.punch_overdue, Icon: ClipboardX },
+    { label: 'Submittals',            value: att.submittals_pending,    warn: 0,                 Icon: FileCheck2 },
+    { label: 'Mensajes sin leer',     value: att.unread_messages,       warn: 0,                 Icon: MessageSquare, href: '/erp/mensajes' },
+    ...(att.expenses_pending !== undefined
+      ? [{ label: 'Gastos por aprobar', value: att.expenses_pending, warn: 0, Icon: Receipt, href: '/erp/finanzas' }]
+      : []),
+  ]
+
+  const agingRows = cf ? [
+    { label: 'Al día',     value: cf.ar_aging.current, color: '#4A9E6B' },
+    { label: '1–30 días',  value: cf.ar_aging['1_30'], color: '#F59E0B' },
+    { label: '31–60 días', value: cf.ar_aging['31_60'], color: '#FB923C' },
+    { label: '61–90 días', value: cf.ar_aging['61_90'], color: '#EF4444' },
+    { label: '+90 días',   value: cf.ar_aging.over_90, color: '#B91C1C' },
+  ] : []
+  const agingMax = Math.max(...agingRows.map((r) => r.value), 1)
+  const hoursMax = Math.max(...ops.hours_by_project.map((r) => r.hours), 1)
+
   return (
-    <>
-      {showModal && (
-        <NewProjectModal
-          onClose={() => setShowModal(false)}
-          onSuccess={() => {
-            setShowModal(false)
-            setLoading(true)
-            fetchData()
-          }}
-        />
-      )}
+    <div className="min-h-screen bg-[#131D28] flex">
+      <ERPSidebar
+        currentPage="dashboard"
+        userName={user?.full_name}
+        userInitials={initials}
+        userAvatarUrl={user?.avatar_url}
+        open={sidebarOpen}
+        onToggle={() => setSidebarOpen(!sidebarOpen)}
+      />
 
-      <div className="min-h-screen bg-[#131D28] flex">
-        <ERPSidebar
-          currentPage="dashboard"
-          userName={user?.full_name}
-          userInitials={initials}
-          userAvatarUrl={user?.avatar_url}
-          open={sidebarOpen}
-          onToggle={() => setSidebarOpen(!sidebarOpen)}
-        />
-
-        {/* Main */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          {/* Topbar */}
-          <header className="h-16 bg-[#1A2530] border-b border-[#27384A] flex items-center px-6 gap-4 flex-shrink-0">
-            <button className="md:hidden text-[#8A95A5]" onClick={() => setSidebarOpen(true)}>
-              <Menu size={20} />
-            </button>
-
-            <p
-              className="flex-1 text-sm font-medium text-[#F0EDE8]"
-              style={{ fontFamily: 'Montserrat, sans-serif' }}
-            >
-              Proyectos
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Topbar */}
+        <header className="h-16 bg-[#1A2530] border-b border-[#27384A] flex items-center px-6 gap-4 flex-shrink-0">
+          <button className="md:hidden text-[#8A95A5]" onClick={() => setSidebarOpen(true)}>
+            <Menu size={20} />
+          </button>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-[#F0EDE8]" style={HEAD}>Dashboard</p>
+            <p className="text-[10px] text-[#8A95A5] hidden sm:block">
+              {new Date().toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             </p>
-            <button
-              onClick={() => setShowModal(true)}
-              className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FF6B35] text-[#131D28] text-xs font-semibold hover:bg-[#FF8557] transition-colors"
-            >
-              <Plus size={13} />
-              Nuevo proyecto
-            </button>
-            <div className="flex items-center gap-2.5">
-              <ERPAvatar avatarUrl={user?.avatar_url} initials={initials} size="md" />
-              <span className="hidden sm:block text-xs text-[#8A95A5]">{user?.full_name ?? 'Staff'}</span>
-            </div>
-          </header>
+          </div>
+          <button
+            onClick={() => { setRefreshing(true); fetchData() }}
+            className="text-[#8A95A5] hover:text-[#F0EDE8] transition-colors"
+            title="Actualizar"
+          >
+            <RefreshCw size={15} className={cn(refreshing && 'animate-spin')} />
+          </button>
+          <Link
+            href="/erp/proyectos"
+            className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#3D5166] text-xs text-[#8A95A5] hover:border-[#FF6B35]/40 hover:text-[#FF6B35] transition-colors"
+          >
+            <FolderKanban size={13} />
+            Ver proyectos
+          </Link>
+          <div className="flex items-center gap-2.5">
+            <ERPAvatar avatarUrl={user?.avatar_url} initials={initials} size="md" />
+            <span className="hidden sm:block text-xs text-[#8A95A5]">{user?.full_name ?? 'Staff'}</span>
+          </div>
+        </header>
 
-          {/* Content */}
-          <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-6 space-y-6">
 
-            {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
-              {stats.map(({ label, value, Icon, color }) => (
-                <div key={label} className="p-4 rounded-xl bg-[#1F2D3A] border border-[#27384A]">
-                  <div className="flex items-start justify-between mb-3">
-                    <p className="text-[10px] text-[#8A95A5] leading-tight">{label}</p>
-                    <Icon size={13} style={{ color }} />
-                  </div>
-                  <p className="text-xl font-semibold truncate" style={{ fontFamily: 'Space Mono, monospace', color }}>
-                    {value}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Charts row */}
-            {projects.length > 1 && (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-                {/* Budget by project */}
-                <div className="lg:col-span-2 p-5 rounded-xl bg-[#1F2D3A] border border-[#27384A]">
-                  <p className="text-xs font-semibold text-[#F0EDE8] mb-4" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                    Presupuesto por proyecto
-                  </p>
-                  {budgetChartData.length > 0 ? (
-                    <ResponsiveContainer width="100%" height={180}>
-                      <BarChart data={budgetChartData} layout="vertical" margin={{ left: 8, right: 16, top: 0, bottom: 0 }}>
-                        <XAxis
-                          type="number"
-                          tick={{ fill: '#4A5568', fontSize: 9, fontFamily: 'Space Mono, monospace' }}
-                          tickFormatter={(v) => `Q${(v / 1000).toFixed(0)}k`}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <YAxis
-                          type="category"
-                          dataKey="name"
-                          width={90}
-                          tick={{ fill: '#8A95A5', fontSize: 10 }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip
-                          contentStyle={{ background: '#131D28', border: '1px solid #27384A', borderRadius: 8, fontSize: 11 }}
-                          formatter={(v) => [`Q ${Number(v).toLocaleString('es-GT')}`, 'Presupuesto']}
-                          cursor={{ fill: 'rgba(255,107,53,0.05)' }}
-                        />
-                        <Bar dataKey="budget" radius={[0, 4, 4, 0]}>
-                          {budgetChartData.map((entry) => (
-                            <Cell key={entry.name} fill={entry.progress >= 80 ? '#4A9E6B' : '#FF6B35'} opacity={0.8} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <p className="text-xs text-[#4A5568] text-center py-12">Sin datos de presupuesto</p>
-                  )}
-                </div>
-
-                {/* Status donut */}
-                <div className="p-5 rounded-xl bg-[#1F2D3A] border border-[#27384A] flex flex-col">
-                  <p className="text-xs font-semibold text-[#F0EDE8] mb-4" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                    Estado de proyectos
-                  </p>
-                  {statusPieData.length > 0 ? (
-                    <>
-                      <ResponsiveContainer width="100%" height={140}>
-                        <PieChart>
-                          <Pie
-                            data={statusPieData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={42}
-                            outerRadius={62}
-                            paddingAngle={3}
-                            dataKey="value"
-                          >
-                            {statusPieData.map((entry) => (
-                              <Cell key={entry.name} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            contentStyle={{ background: '#131D28', border: '1px solid #27384A', borderRadius: 8, fontSize: 11 }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                      <div className="space-y-2 mt-2">
-                        {statusPieData.map(({ name, value, color }) => (
-                          <div key={name} className="flex items-center justify-between text-[10px]">
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                              <span className="text-[#8A95A5]">{name}</span>
-                            </div>
-                            <span style={{ fontFamily: 'Space Mono, monospace', color }}>{value}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-xs text-[#4A5568] text-center py-12">Sin proyectos</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Projects grid */}
-            {projects.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
-                <FileText size={40} className="text-[#27384A]" />
-                <p className="text-[#8A95A5] text-sm">No hay proyectos registrados aún.</p>
-                <button
-                  onClick={() => setShowModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#FF6B35] text-[#131D28] text-sm font-semibold rounded-lg hover:bg-[#FF8557] transition-colors"
-                >
-                  <Plus size={14} />
-                  Crear primer proyecto
-                </button>
-              </div>
+          {/* ── KPIs ─────────────────────────────────────────────────────── */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+            <Kpi
+              label="Proyectos activos"
+              value={String(health.length)}
+              sub={atRisk ? `${atRisk} requieren atención` : 'Todos en curso'}
+              tone={atRisk ? 'bad' : 'good'}
+              Icon={FolderKanban}
+              color="#FF6B35"
+            />
+            {fin && k ? (
+              <>
+                <Kpi label="Valor contratado (activos)" value={fmtGtq(k.contract_value_active)} Icon={DollarSign} color="#6B8CFF" />
+                <Kpi
+                  label="Facturado"
+                  value={fmtGtq(k.invoiced_total)}
+                  sub={`Cobrado ${fmtPct(k.collection_rate_pct)}`}
+                  Icon={Receipt}
+                  color="#F0EDE8"
+                />
+                <Kpi
+                  label="Por cobrar"
+                  value={fmtGtq(k.ar_outstanding)}
+                  sub={k.ar_overdue > 0 ? `${fmtGtq(k.ar_overdue)} vencido` : 'Nada vencido'}
+                  tone={k.ar_overdue > 0 ? 'bad' : 'good'}
+                  Icon={Wallet}
+                  color="#F59E0B"
+                />
+                <Kpi
+                  label="Margen bruto promedio"
+                  value={fmtPct(k.avg_gross_margin_pct)}
+                  sub="Proyectos activos con facturación"
+                  Icon={Percent}
+                  color="#4A9E6B"
+                />
+                <Kpi
+                  label="Hitos de cobro (30 días)"
+                  value={fmtGtq(cf?.milestones_buckets.d30)}
+                  sub={cf && cf.milestones_buckets.overdue > 0 ? `${fmtGtq(cf.milestones_buckets.overdue)} atrasado` : undefined}
+                  tone={cf && cf.milestones_buckets.overdue > 0 ? 'bad' : undefined}
+                  Icon={CalendarClock}
+                  color="#FF6B35"
+                />
+              </>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {projects.map((p) => (
-                  <ProjectCard key={p.id} project={p} />
+              <>
+                <Kpi label="Pendientes" value={String(pendingTotal)} Icon={AlertTriangle} color="#F59E0B" />
+                <Kpi label="Horas esta semana" value={ops.hours_week.toLocaleString('es-GT')} Icon={Clock} color="#6B8CFF" />
+                <Kpi label="Trabajadores esta semana" value={String(ops.workers_week)} Icon={HardHat} color="#4A9E6B" />
+                <Kpi label="Mensajes sin leer" value={String(att.unread_messages)} Icon={MessageSquare} color="#F0EDE8" />
+                <Kpi label="Stock bajo" value={String(ops.low_stock_count)} Icon={PackageX} color="#EF4444" />
+              </>
+            )}
+          </div>
+
+          {/* ── Salud + Atención ─────────────────────────────────────────── */}
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <Card
+              title="Salud de proyectos activos"
+              className="xl:col-span-2"
+              action={
+                <div className="flex items-center gap-3 text-[10px] text-[#8A95A5]">
+                  {(['critical', 'warning', 'ok'] as const).map((lvl) => (
+                    <span key={lvl} className="flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: HEALTH[lvl].dot }} />
+                      {health.filter((p) => p.health === lvl).length}
+                    </span>
+                  ))}
+                </div>
+              }
+            >
+              {health.length === 0 ? (
+                <Empty>No hay proyectos activos.</Empty>
+              ) : (
+                <div className="-mx-3 divide-y divide-[#27384A]/60 max-h-[420px] overflow-y-auto">
+                  {health.map((p) => <ProjectHealthRow key={p.id} p={p} financial={fin} />)}
+                </div>
+              )}
+            </Card>
+
+            <Card title="Requiere atención">
+              <div className="grid grid-cols-2 gap-2 mb-4">
+                {attentionChips.map(({ label, value, warn, Icon, href }) => {
+                  const inner = (
+                    <div className={cn(
+                      'p-2.5 rounded-lg border flex items-center gap-2.5 h-full',
+                      value > 0 ? 'bg-[#131D28] border-[#27384A]' : 'bg-transparent border-[#27384A]/50',
+                    )}>
+                      <Icon size={13} className={warn > 0 ? 'text-red-400' : value > 0 ? 'text-[#F59E0B]' : 'text-[#8A95A5]'} />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#F0EDE8] leading-none" style={MONO}>{value}</p>
+                        <p className="text-[10px] text-[#8A95A5] truncate mt-0.5">{label}</p>
+                      </div>
+                    </div>
+                  )
+                  return href
+                    ? <Link key={label} href={href} className="hover:opacity-80 transition-opacity">{inner}</Link>
+                    : <div key={label}>{inner}</div>
+                })}
+              </div>
+
+              {data.attention.items.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 py-6">
+                  <CheckCircle2 size={22} className="text-[#4A9E6B]" />
+                  <p className="text-xs text-[#8A95A5]">Nada urgente por ahora.</p>
+                </div>
+              ) : (
+                <ul className="space-y-1 max-h-[260px] overflow-y-auto -mx-2">
+                  {data.attention.items.map((it, i) => {
+                    const Icon = ATTENTION_ICON[it.kind]
+                    return (
+                      <li key={i}>
+                        <Link
+                          href={`/erp/proyectos/${it.project_id}`}
+                          className="flex items-start gap-2.5 px-2 py-2 rounded-lg hover:bg-[#131D28]/60 transition-colors"
+                        >
+                          <Icon size={13} className={cn('mt-0.5 flex-shrink-0', it.overdue ? 'text-red-400' : 'text-[#F59E0B]')} />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs text-[#F0EDE8] truncate">{it.title}</p>
+                            <p className="text-[10px] text-[#8A95A5] truncate">
+                              {it.project_name}
+                              {it.date && <> · <span className={it.overdue ? 'text-red-400' : ''}>{it.overdue ? 'venció ' : ''}{fmtDate(it.date)}</span></>}
+                            </p>
+                          </div>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* ── Flujo de caja ────────────────────────────────────────────── */}
+          {fin && cf && (
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+              <Card title="Facturado vs cobrado (6 meses)">
+                {trend.every((m) => m.invoiced === 0 && m.collected === 0) ? (
+                  <Empty>Sin facturación en los últimos 6 meses.</Empty>
+                ) : (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={trend} margin={{ left: -8, right: 4, top: 4, bottom: 0 }} barGap={2}>
+                      <XAxis dataKey="label" tick={{ fill: '#8A95A5', fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis
+                        tick={{ fill: '#8A95A5', fontSize: 9, ...MONO }}
+                        tickFormatter={(v) => fmtGtqShort(Number(v))}
+                        axisLine={false}
+                        tickLine={false}
+                        width={52}
+                      />
+                      <Tooltip
+                        contentStyle={{ background: '#131D28', border: '1px solid #27384A', borderRadius: 8, fontSize: 11 }}
+                        labelStyle={{ color: '#F0EDE8' }}
+                        formatter={(v, name) => [fmtGtq(Number(v)), name === 'invoiced' ? 'Facturado' : 'Cobrado']}
+                        cursor={{ fill: 'rgba(255,107,53,0.05)' }}
+                      />
+                      <Legend
+                        iconType="circle"
+                        iconSize={6}
+                        wrapperStyle={{ fontSize: 10, color: '#8A95A5' }}
+                        formatter={(v) => (v === 'invoiced' ? 'Facturado' : 'Cobrado')}
+                      />
+                      <Bar dataKey="invoiced" fill="#FF6B35" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="collected" fill="#4A9E6B" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </Card>
+
+              <Card
+                title="Próximos hitos de cobro"
+                action={
+                  <div className="flex gap-3 text-[10px] text-[#8A95A5]" style={MONO}>
+                    <span title="31–60 días">60d {fmtGtqShort(cf.milestones_buckets.d60)}</span>
+                    <span title="61–90 días">90d {fmtGtqShort(cf.milestones_buckets.d90)}</span>
+                  </div>
+                }
+              >
+                {cf.upcoming_milestones.length === 0 ? (
+                  <Empty>Sin hitos con fecha en los próximos 90 días.</Empty>
+                ) : (
+                  <ul className="space-y-1 -mx-2">
+                    {cf.upcoming_milestones.map((m) => (
+                      <li key={m.id}>
+                        <Link
+                          href={`/erp/proyectos/${m.project_id}`}
+                          className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-[#131D28]/60 transition-colors"
+                        >
+                          <div className="w-11 flex-shrink-0 text-center">
+                            <p className={cn('text-[10px]', m.days < 0 ? 'text-red-400' : 'text-[#8A95A5]')} style={MONO}>
+                              {m.days < 0 ? `-${-m.days}d` : m.days === 0 ? 'hoy' : `${m.days}d`}
+                            </p>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs text-[#F0EDE8] truncate">{m.name}</p>
+                            <p className="text-[10px] text-[#8A95A5] truncate">{m.project_name}</p>
+                          </div>
+                          <p className="text-xs text-[#F0EDE8] flex-shrink-0" style={MONO}>{fmtGtq(m.amount)}</p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card
+                title="Antigüedad de cuentas por cobrar"
+                action={<span className="text-[10px] text-[#8A95A5]" style={MONO}>{fmtGtq(cf.ar_aging.total)}</span>}
+              >
+                {cf.ar_aging.total === 0 ? (
+                  <Empty>No hay facturas pendientes de cobro.</Empty>
+                ) : (
+                  <div className="space-y-3">
+                    {agingRows.map((r) => (
+                      <div key={r.label}>
+                        <div className="flex justify-between text-[10px] mb-1">
+                          <span className="text-[#8A95A5]">{r.label}</span>
+                          <span className="text-[#F0EDE8]" style={MONO}>{fmtGtq(r.value)}</span>
+                        </div>
+                        <MiniBar pct={(r.value / agingMax) * 100} color={r.color} />
+                      </div>
+                    ))}
+                    <Link
+                      href="/erp/finanzas"
+                      className="flex items-center gap-1 text-[10px] text-[#8A95A5] hover:text-[#FF6B35] transition-colors pt-1"
+                    >
+                      Ver finanzas <ChevronRight size={10} />
+                    </Link>
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
+
+          {/* ── Operación + Comercial ────────────────────────────────────── */}
+          <div className={cn('grid grid-cols-1 gap-4', fin && com ? 'xl:grid-cols-3' : 'xl:grid-cols-2')}>
+            <Card
+              title="Mano de obra esta semana"
+              action={<span className="text-[10px] text-[#8A95A5]">desde {fmtDate(ops.week_start)}</span>}
+            >
+              <div className="grid grid-cols-3 gap-2 mb-4">
+                {[
+                  { label: 'Horas',        value: ops.hours_week.toLocaleString('es-GT') },
+                  { label: 'Horas extra',  value: ops.overtime_week.toLocaleString('es-GT') },
+                  { label: 'Trabajadores', value: String(ops.workers_week) },
+                ].map((s) => (
+                  <div key={s.label} className="p-2.5 rounded-lg bg-[#131D28] border border-[#27384A]">
+                    <p className="text-sm font-semibold text-[#F0EDE8]" style={MONO}>{s.value}</p>
+                    <p className="text-[10px] text-[#8A95A5]">{s.label}</p>
+                  </div>
                 ))}
               </div>
+              {ops.hours_by_project.length === 0 ? (
+                <Empty>Sin registros de trabajo esta semana.</Empty>
+              ) : (
+                <div className="space-y-2.5">
+                  {ops.hours_by_project.map((r) => (
+                    <div key={r.project_id}>
+                      <div className="flex justify-between text-[10px] mb-1">
+                        <span className="text-[#8A95A5] truncate pr-2">{r.project_name}</span>
+                        <span className="text-[#F0EDE8]" style={MONO}>{r.hours}h</span>
+                      </div>
+                      <MiniBar pct={(r.hours / hoursMax) * 100} color="#6B8CFF" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card
+              title="Inventario con stock bajo"
+              action={
+                <Link href="/erp/inventory" className="flex items-center gap-1 text-[10px] text-[#8A95A5] hover:text-[#FF6B35] transition-colors">
+                  Inventario <ChevronRight size={10} />
+                </Link>
+              }
+            >
+              {ops.low_stock_count === 0 ? (
+                <div className="flex flex-col items-center gap-2 py-6">
+                  <CheckCircle2 size={22} className="text-[#4A9E6B]" />
+                  <p className="text-xs text-[#8A95A5]">Todo el inventario está sobre el mínimo.</p>
+                </div>
+              ) : (
+                <>
+                  <ul className="space-y-1 -mx-2">
+                    {ops.low_stock_items.map((p) => (
+                      <li key={p.id} className="flex items-center gap-3 px-2 py-2">
+                        <PackageX size={13} className={p.stock <= 0 ? 'text-red-400' : 'text-[#F59E0B]'} />
+                        <p className="text-xs text-[#F0EDE8] truncate flex-1">{p.name}</p>
+                        <p className="text-[10px] text-[#8A95A5] flex-shrink-0" style={MONO}>
+                          <span className={p.stock <= 0 ? 'text-red-400' : 'text-[#F59E0B]'}>{p.stock}</span> / {p.min} {p.unit}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {ops.low_stock_count > ops.low_stock_items.length && (
+                    <p className="text-[10px] text-[#8A95A5] mt-2">
+                      y {ops.low_stock_count - ops.low_stock_items.length} productos más
+                    </p>
+                  )}
+                </>
+              )}
+            </Card>
+
+            {fin && com && (
+              <Card
+                title="Comercial"
+                action={
+                  <Link href="/erp/crm" className="flex items-center gap-1 text-[10px] text-[#8A95A5] hover:text-[#FF6B35] transition-colors">
+                    CRM <ChevronRight size={10} />
+                  </Link>
+                }
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: 'Leads activos',       value: String(com.leads_active),       Icon: Target,     color: '#6B8CFF' },
+                    { label: 'Leads calientes',     value: String(com.leads_hot),          Icon: Flame,      color: '#FF6B35' },
+                    { label: 'Valor del pipeline',  value: fmtGtqShort(com.pipeline_value), Icon: TrendingUp, color: '#4A9E6B' },
+                    { label: 'Tasa de cierre (90d)', value: fmtPct(com.win_rate_pct),       Icon: Percent,    color: '#F0EDE8' },
+                  ].map(({ label, value, Icon, color }) => (
+                    <div key={label} className="p-2.5 rounded-lg bg-[#131D28] border border-[#27384A]">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="text-sm font-semibold text-[#F0EDE8]" style={MONO}>{value}</p>
+                        <Icon size={12} style={{ color }} />
+                      </div>
+                      <p className="text-[10px] text-[#8A95A5]">{label}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 pt-4 border-t border-[#27384A] space-y-2 text-[10px]">
+                  <div className="flex justify-between">
+                    <span className="text-[#8A95A5]">Cotizaciones enviadas sin respuesta</span>
+                    <span className="text-[#F0EDE8]" style={MONO}>{com.quotes_sent_open}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#8A95A5]">Cotizaciones aprobadas (90d)</span>
+                    <span className="text-[#4A9E6B]" style={MONO}>{com.quotes_approved_90d}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#8A95A5]">Cotizaciones rechazadas (90d)</span>
+                    <span className="text-red-400" style={MONO}>{com.quotes_rejected_90d}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#8A95A5]">Leads ganados / perdidos (90d)</span>
+                    <span className="text-[#F0EDE8]" style={MONO}>{com.leads_won_90d} / {com.leads_lost_90d}</span>
+                  </div>
+                </div>
+              </Card>
             )}
-          </main>
-        </div>
+          </div>
+        </main>
       </div>
-    </>
+    </div>
   )
 }

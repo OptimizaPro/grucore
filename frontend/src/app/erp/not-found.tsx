@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { LayoutDashboard, Building2, Users, Package } from 'lucide-react'
+import { LayoutDashboard, FolderKanban, Building2, Users, Package } from 'lucide-react'
 
 const QUICK_LINKS = [
-  { href: '/erp/dashboard',    Icon: LayoutDashboard, label: 'Proyectos' },
+  { href: '/erp/dashboard',    Icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/erp/proyectos',    Icon: FolderKanban,    label: 'Proyectos' },
   { href: '/erp/clients',      Icon: Building2,       label: 'Clientes'  },
   { href: '/erp/team',         Icon: Users,           label: 'Equipo'    },
   { href: '/erp/inventory',    Icon: Package,         label: 'Inventario'},

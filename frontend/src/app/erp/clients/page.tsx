@@ -519,7 +519,7 @@ function ClientCard({
               return (
                 <Link
                   key={p.id}
-                  href={`/erp/projects/${p.id}`}
+                  href={`/erp/proyectos/${p.id}`}
                   className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#131D28] hover:bg-[#1A2530] hover:border-[#FF6B35]/20 border border-[#27384A] transition-colors group/proj"
                 >
                   <div className="flex-1 min-w-0">

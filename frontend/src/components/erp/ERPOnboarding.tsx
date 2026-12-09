@@ -103,8 +103,15 @@ const WIZARD_STEPS = [
 const SPOTLIGHT_STEPS = [
   {
     selector: '[data-tour="erp-dashboard"]',
+    title: 'Dashboard',
+    description: 'Vista general de la empresa: KPIs financieros, salud de los proyectos, flujo de caja y pendientes que requieren tu atención.',
+    Icon: LayoutDashboard,
+    iconColor: '#FF6B35',
+  },
+  {
+    selector: '[data-tour="erp-proyectos"]',
     title: 'Proyectos',
-    description: 'Tu dashboard principal. KPIs en tiempo real, estado de avance y acceso rápido a cada proyecto activo.',
+    description: 'Listado de todas tus obras con su estado y avance. Desde aquí creas proyectos nuevos y entras al detalle de cada uno.',
     Icon: FolderKanban,
     iconColor: '#6B8CFF',
   },

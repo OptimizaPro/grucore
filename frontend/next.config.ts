@@ -57,6 +57,12 @@ const nextConfig: NextConfig = {
         destination: `${adminDomain}/djamasy/`,
         permanent: false,
       },
+      // Rutas antiguas del detalle de proyecto → /erp/proyectos/:id
+      {
+        source: '/erp/projects/:path*',
+        destination: '/erp/proyectos/:path*',
+        permanent: true,
+      },
       {
         source: '/djamasy/:path*',
         destination: `${adminDomain}/djamasy/:path*`,
