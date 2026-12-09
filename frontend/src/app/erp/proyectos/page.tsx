@@ -35,15 +35,16 @@ function fmtDate(d: string | null | undefined) {
 
 function ProjectStatusChip({ status }: { status: string }) {
   const map: Record<string, { label: string; cls: string }> = {
-    draft:     { label: 'Borrador',    cls: 'bg-[#4A5568]/20 text-[#8A95A5]' },
-    active:    { label: 'Activo',      cls: 'bg-[#FF6B35] text-white font-semibold shadow-sm shadow-black/30' },
-    paused:    { label: 'En pausa',    cls: 'bg-amber-500/15 text-amber-400' },
-    completed: { label: 'Completado',  cls: 'bg-[#4A9E6B]/15 text-[#4A9E6B]' },
-    cancelled: { label: 'Cancelado',   cls: 'bg-red-500/15 text-red-400' },
+    // Fondos sólidos: el chip se muestra sobre la foto de portada
+    draft:     { label: 'Borrador',    cls: 'bg-slate-600 text-white' },
+    active:    { label: 'Activo',      cls: 'bg-[#FF6B35] text-white' },
+    paused:    { label: 'En pausa',    cls: 'bg-amber-400 text-[#0f172a]' },
+    completed: { label: 'Completado',  cls: 'bg-[#4A9E6B] text-white' },
+    cancelled: { label: 'Cancelado',   cls: 'bg-red-600 text-white' },
   }
   const { label, cls } = map[status] ?? map.draft
   return (
-    <span className={`inline-flex items-center text-[10px] px-2 py-0.5 rounded-full font-medium ${cls}`}>
+    <span className={`inline-flex items-center text-[10px] px-2 py-0.5 rounded-full font-semibold shadow-sm shadow-black/30 ${cls}`}>
       {label}
     </span>
   )
