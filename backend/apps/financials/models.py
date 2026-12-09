@@ -26,7 +26,7 @@ class Expense(models.Model):
     # project es nullable para permitir gastos de estructura (overhead)
     project      = models.ForeignKey(
         'projects.Project',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='expenses',
         verbose_name='Proyecto',
@@ -110,7 +110,7 @@ class InvoiceStatus(models.TextChoices):
 class Invoice(models.Model):
     project           = models.ForeignKey(
         'projects.Project',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='invoices',
         verbose_name='Proyecto',
     )
