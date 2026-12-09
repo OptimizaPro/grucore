@@ -1240,7 +1240,7 @@ export function deleteSupplier(id: number): Promise<void> {
 
 // ─── ERP — Documentos ─────────────────────────────────────────────────────────
 
-export type DocumentType = 'contract' | 'blueprint' | 'specification' | 'report' | 'permit' | 'other'
+export type DocumentType = 'contract' | 'blueprint' | 'specification' | 'report' | 'permit' | 'render' | 'other'
 
 export interface ProjectDocument {
   id: number
@@ -2004,6 +2004,7 @@ export interface DesignSession {
   input_images_urls:  string[]
   renders:            string[]
   renders_urls:       string[]
+  saved_documents?:   SavedRenderDocument[]
   status:             SessionStatusValue
   error_message:      string
   prompt_used:        string
@@ -2050,6 +2051,39 @@ export function generateDesign(formData: FormData): Promise<DesignSession> {
 
 export function getDesignSession(id: number): Promise<DesignSession> {
   return apiFetch<DesignSession>(`/api/design-studio/sessions/${id}/`)
+}
+
+export interface SavedRenderDocument {
+  render_index:      number
+  document:          number
+  project:           number
+  project_name:      string
+  visible_to_client: boolean
+}
+
+export interface DesignSaveProject {
+  id:          number
+  name:        string
+  client_name: string
+  suggested:   boolean
+}
+
+export function getDesignSaveProjects(sessionId?: number): Promise<DesignSaveProject[]> {
+  const qs = sessionId ? `?session=${sessionId}` : ''
+  return apiFetch<DesignSaveProject[]>(`/api/design-studio/projects/${qs}`)
+}
+
+export function saveRenderToProject(sessionId: number, data: {
+  render_index:       number
+  project:            number
+  title?:             string
+  description?:       string
+  visible_to_client?: boolean
+}): Promise<{ document: number; project: number; project_name: string; render_index: number; visible_to_client: boolean }> {
+  return apiFetch(`/api/design-studio/sessions/${sessionId}/save-to-project/`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
 }
 
 export function getDesignSessions(): Promise<DesignSession[]> {

@@ -2733,15 +2733,16 @@ export default function PortalDashboard() {
                     { value: 'specification', label: 'Especificaciones',Icon: FileText },
                     { value: 'report',        label: 'Reportes',       Icon: FileText },
                     { value: 'permit',        label: 'Permisos',       Icon: FileText },
+                    { value: 'render',        label: 'Diseños',        Icon: FileText },
                     { value: 'other',         label: 'Otros',          Icon: FileText },
                   ]
                   const TYPE_LABELS: Record<DocumentType, string> = {
                     contract: 'Contrato', blueprint: 'Plano', specification: 'Especificación',
-                    report: 'Reporte', permit: 'Permiso', other: 'Otro',
+                    report: 'Reporte', permit: 'Permiso', render: 'Diseño', other: 'Otro',
                   }
                   const TYPE_COLORS: Record<DocumentType, string> = {
                     contract: '#FF6B35', blueprint: '#6B8CFF', specification: '#4A9E6B',
-                    report: '#F59E0B', permit: '#EC4899', other: '#8A95A5',
+                    report: '#F59E0B', permit: '#EC4899', render: '#FF6B35', other: '#8A95A5',
                   }
                   const filtered = docsFilter === 'all' ? documents : documents.filter(d => d.document_type === docsFilter)
 
@@ -2793,13 +2794,19 @@ export default function PortalDashboard() {
                         <div className="space-y-2">
                           {filtered.map(doc => (
                             <div key={doc.id} className="flex items-center gap-4 p-4 rounded-xl bg-[#1F2D3A] border border-[#27384A] hover:border-[#FF6B35]/20 transition-colors group">
-                              {/* Icono de tipo */}
-                              <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                                style={{ background: `${TYPE_COLORS[doc.document_type]}18` }}
-                              >
-                                <FileText size={18} style={{ color: TYPE_COLORS[doc.document_type] }} />
-                              </div>
+                              {/* Icono de tipo (miniatura para diseños) */}
+                              {doc.document_type === 'render' && doc.file_url ? (
+                                <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="w-28 aspect-video rounded-xl overflow-hidden flex-shrink-0 border border-[#27384A] bg-[#131D28]">
+                                  <img src={doc.file_url} alt={doc.title} className="w-full h-full object-cover" loading="lazy" />
+                                </a>
+                              ) : (
+                                <div
+                                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                                  style={{ background: `${TYPE_COLORS[doc.document_type]}18` }}
+                                >
+                                  <FileText size={18} style={{ color: TYPE_COLORS[doc.document_type] }} />
+                                </div>
+                              )}
 
                               {/* Info */}
                               <div className="flex-1 min-w-0">

@@ -7,6 +7,7 @@ from .models import DesignSession, ModelKey
 class DesignSessionSerializer(serializers.ModelSerializer):
     renders_urls = serializers.SerializerMethodField()
     input_images_urls = serializers.SerializerMethodField()
+    saved_documents = serializers.SerializerMethodField()
 
     class Meta:
         model  = DesignSession
@@ -24,6 +25,7 @@ class DesignSessionSerializer(serializers.ModelSerializer):
             'input_images_urls',
             'renders',
             'renders_urls',
+            'saved_documents',
             'status',
             'error_message',
             'prompt_used',
@@ -34,6 +36,7 @@ class DesignSessionSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'renders',
             'renders_urls',
+            'saved_documents',
             'input_images',
             'input_images_urls',
             'status',
@@ -56,6 +59,29 @@ class DesignSessionSerializer(serializers.ModelSerializer):
     def get_renders_urls(self, obj):
         request = self.context.get('request')
         return [self._build_url(request, p) for p in (obj.renders or [])]
+
+    def get_saved_documents(self, obj):
+        """Renders de esta sesión ya guardados como documento en algún proyecto."""
+        urls = self.get_renders_urls(obj)
+        if not urls:
+            return []
+        from apps.documents.models import Document
+        index_of = {u: i for i, u in enumerate(urls)}
+        docs = (
+            Document.objects.filter(file_url__in=urls)
+            .select_related('project')
+            .only('id', 'file_url', 'visible_to_client', 'project__id', 'project__name')
+        )
+        return [
+            {
+                'render_index': index_of[d.file_url],
+                'document': d.id,
+                'project': d.project_id,
+                'project_name': d.project.name,
+                'visible_to_client': d.visible_to_client,
+            }
+            for d in docs
+        ]
 
     def get_input_images_urls(self, obj):
         request = self.context.get('request')

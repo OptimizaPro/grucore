@@ -9,6 +9,7 @@ class DocumentType(models.TextChoices):
     SPECIFICATION = 'specification', 'Especificación'
     REPORT        = 'report',        'Reporte'
     PERMIT        = 'permit',        'Permiso'
+    RENDER        = 'render',        'Render / Diseño'
     OTHER         = 'other',         'Otro'
 
 
