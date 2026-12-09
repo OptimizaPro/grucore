@@ -9,7 +9,11 @@ Equivalencias de `make` para Windows (donde `make` no está disponible).
 | Levantar servicios     | `docker compose up`               |
 | Levantar en background | `docker compose up -d`            |
 | Detener servicios      | `docker compose down`             |
+| Parar sin eliminar contenedores (desde cualquier carpeta) | `docker compose -p grucore stop` |
 | Reconstruir imágenes   | `docker compose build --no-cache` |
+
+> **Conflicto de puertos** (`port is already allocated`): otro proyecto está usando 5432/6379/3000/8000.
+> Páralo con `docker compose -p <proyecto> stop` (p. ej. `docker compose -p mamugi stop`) y vuelve a ejecutar `docker compose up -d`.
 
 ## Logs
 
@@ -40,6 +44,7 @@ Equivalencias de `make` para Windows (donde `make` no está disponible).
 | Acción               | Comando                           |
 |----------------------|-----------------------------------|
 | Shell del contenedor | `docker compose exec frontend sh` |
+| Recrear con `node_modules` limpio (si aparece `next: not found` tras reconstruir) | `docker compose up -d -V frontend` |
 
 ## Utilidades Windows
 
