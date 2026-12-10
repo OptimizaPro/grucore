@@ -604,6 +604,11 @@ class Command(BaseCommand):
 
         self.ok('2 submittals')
 
+        # Los enlaces de arriba son marcadores: se sustituyen por PDFs de demostración
+        # reales subidos al storage (si no, el portal abriría una pestaña en blanco).
+        from apps.documents.demo_files import fix_broken_demo_files
+        self.ok(f'{len(fix_broken_demo_files())} PDFs de demostración generados')
+
         # ── 13. Punch Items ───────────────────────────────────────────────────
         # status: open, in_progress, resolved, closed
         # priority: low, medium, high, critical
