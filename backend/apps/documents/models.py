@@ -16,13 +16,28 @@ class DocumentType(models.TextChoices):
     OTHER         = 'other',         'Otro'
 
 
+def _document_upload_to(instance, filename):
+    import os
+    import uuid
+    ext = os.path.splitext(filename)[1].lower()[:10]
+    return f'documents/{instance.project_id}/{uuid.uuid4().hex}{ext}'
+
+
+def _private_storage():
+    from django.core.files.storage import storages
+    return storages['private']
+
+
 class Document(models.Model):
     project       = models.ForeignKey('projects.Project', on_delete=models.CASCADE, related_name='documents', verbose_name='Proyecto')
     phase         = models.ForeignKey('projects.Phase', on_delete=models.SET_NULL, null=True, blank=True, related_name='documents', verbose_name='Fase')
     document_type = models.CharField(max_length=20, choices=DocumentType.choices, default=DocumentType.OTHER, verbose_name='Tipo de documento')
     title         = models.CharField(max_length=300, verbose_name='Título')
     description   = models.TextField(blank=True, verbose_name='Descripción')
-    file_url      = models.URLField(verbose_name='URL del archivo')
+    file          = models.FileField(upload_to=_document_upload_to, storage=_private_storage, max_length=255,
+                                     null=True, blank=True, verbose_name='Archivo subido',
+                                     help_text='Se guarda en el almacenamiento privado y se sirve con enlaces firmados.')
+    file_url      = models.URLField(blank=True, verbose_name='URL del archivo (enlace externo)')
     file_name     = models.CharField(max_length=300, blank=True, verbose_name='Nombre del archivo')
     file_size_kb  = models.PositiveIntegerField(default=0, verbose_name='Tamaño del archivo (KB)')
     version       = models.PositiveSmallIntegerField(default=1, verbose_name='Versión')

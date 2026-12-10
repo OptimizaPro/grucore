@@ -1847,6 +1847,7 @@ export function deleteSupplier(id: number): Promise<void> {
 export type DocumentType = 'contract' | 'blueprint' | 'specification' | 'report' | 'permit' | 'render' | 'as_built' | 'warranty' | 'manual' | 'other'
 
 export interface ProjectDocument {
+  has_file?: boolean
   id: number
   project: number
   phase: number | null
@@ -1925,10 +1926,26 @@ export function getDocuments(projectId: number, params?: { document_type?: Docum
     .then((res: any) => res.results ?? res)
 }
 
+/** Convierte los datos de un documento en FormData cuando incluyen un archivo. */
+function documentBody(data: Record<string, unknown>): BodyInit {
+  if (!(data.file instanceof File)) return JSON.stringify(data)
+  const fd = new FormData()
+  Object.entries(data).forEach(([k, v]) => {
+    if (v === undefined || v === null) return
+    if (v instanceof File) fd.append(k, v)
+    else if (Array.isArray(v)) v.forEach((x) => fd.append(k, String(x)))
+    else fd.append(k, typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v))
+  })
+  return fd
+}
+
 export function createDocument(projectId: number, data: {
   title: string
   document_type: DocumentType
-  file_url: string
+  /** Enlace externo (si no se sube archivo) */
+  file_url?: string
+  /** Archivo a subir (PDF, imagen, Word, Excel, DWG/DXF · máx. 25 MB) */
+  file?: File | null
   file_name?: string
   description?: string
   version?: string
@@ -1938,14 +1955,17 @@ export function createDocument(projectId: number, data: {
 }): Promise<ProjectDocument> {
   return apiFetch<ProjectDocument>(`/api/projects/${projectId}/documents/`, {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: documentBody(data),
   })
 }
 
-export function updateDocument(projectId: number, docId: number, data: Partial<ProjectDocument>): Promise<ProjectDocument> {
+export function updateDocument(
+  projectId: number, docId: number,
+  data: Partial<ProjectDocument> & { file?: File | null },
+): Promise<ProjectDocument> {
   return apiFetch<ProjectDocument>(`/api/projects/${projectId}/documents/${docId}/`, {
     method: 'PATCH',
-    body: JSON.stringify(data),
+    body: documentBody(data as Record<string, unknown>),
   })
 }
 
