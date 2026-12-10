@@ -10,6 +10,9 @@ class DocumentType(models.TextChoices):
     REPORT        = 'report',        'Reporte'
     PERMIT        = 'permit',        'Permiso'
     RENDER        = 'render',        'Render / Diseño'
+    AS_BUILT      = 'as_built',      'Planos finales (as-built)'
+    WARRANTY      = 'warranty',      'Garantía'
+    MANUAL        = 'manual',        'Manual de uso y mantenimiento'
     OTHER         = 'other',         'Otro'
 
 

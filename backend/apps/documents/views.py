@@ -10,7 +10,7 @@ from apps.projects.models import Project
 from .models import Document, RFI, Submittal, PunchItem, RFIStatus, SubmittalStatus, PunchItemStatus
 from .serializers import DocumentSerializer, RFISerializer, SubmittalSerializer, PunchItemSerializer
 
-INTERNAL_ROLES = ('admin', 'project_manager', 'site_supervisor', 'team_member', 'contractor')
+INTERNAL_ROLES = ('admin', 'project_manager', 'site_supervisor', 'team_member', 'contractor', 'viewer')
 
 
 def _get_project_or_403(project_pk, user):
@@ -196,7 +196,7 @@ class PunchItemListCreateView(generics.ListCreateAPIView):
     serializer_class   = PunchItemSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends    = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields   = ['status', 'priority', 'category']
+    filterset_fields   = ['status', 'priority']
     search_fields      = ['description', 'location']
     ordering_fields    = ['created_at', 'priority', 'due_date']
     ordering           = ['priority', '-created_at']

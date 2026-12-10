@@ -324,6 +324,8 @@ class ProjectPnLView(APIView):
 
         from .services import ProjectPnLService
         svc = ProjectPnLService(project, date_from=date_from, date_to=date_to)
+        pnl = svc.get_pnl()
+        pnl.pop('project', None)  # instancia del modelo: no serializable (ya va en project_id/name)
 
         return Response({
             'project_id':   project.pk,
@@ -331,6 +333,6 @@ class ProjectPnLView(APIView):
             'currency':     'GTQ',
             'date_from':    date_from_str,
             'date_to':      date_to_str,
-            'pnl':          svc.get_pnl(),
+            'pnl':          pnl,
             'summary':      svc.get_summary(),
         })

@@ -1,5 +1,8 @@
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from apps.communications.client_notify import notify_client, notify_team, fmt_gtq
+from apps.communications.models import NotificationType
+from apps.projects.views import _assert_project_access
 from rest_framework import generics, permissions, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -23,9 +26,12 @@ class ChangeOrderListCreateView(generics.ListCreateAPIView):
     ordering           = ['-created_at']
 
     def get_queryset(self):
-        return ChangeOrder.objects.filter(
+        qs = ChangeOrder.objects.filter(
             project_id=self.kwargs['project_pk']
         ).select_related('approval')
+        if self.request.user.is_client:
+            qs = qs.exclude(status=ChangeOrderStatus.DRAFT)
+        return qs
 
     def perform_create(self, serializer):
         project = get_object_or_404(Project, pk=self.kwargs['project_pk'])
@@ -80,6 +86,7 @@ class ChangeOrderApproveView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, project_pk, co_pk):
+        _assert_project_access(project_pk, request.user)
         co = get_object_or_404(ChangeOrder, pk=co_pk, project_id=project_pk)
 
         if co.status not in (
@@ -96,8 +103,14 @@ class ChangeOrderApproveView(APIView):
         approve_as_client = request.data.get('approve_as_client', False)
         user             = request.user
 
-        # Firma del cliente: rol client_portal O solicitud explícita desde el portal
-        is_client_action = user.role == 'client_portal' or approve_as_client
+        # Firma del cliente: solo el propio cliente. El personal interno no puede
+        # firmar en su nombre (la firma registra IP y fecha como evidencia).
+        if approve_as_client and user.role != 'client_portal':
+            return Response(
+                {'detail': 'Solo el cliente puede firmar como cliente.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        is_client_action = user.role == 'client_portal'
 
         if is_client_action:
             if approval.client_approved_at:
@@ -108,6 +121,13 @@ class ChangeOrderApproveView(APIView):
             approval.approve_client(
                 ip_address=request.META.get('REMOTE_ADDR'),
                 notes=notes,
+            )
+            notify_team(
+                co.project,
+                title=f'El cliente firmó la orden de cambio #{co.number} — {co.project.name}',
+                body=notes or f'{co.title} · {fmt_gtq(co.amount_gtq)}',
+                notification_type=NotificationType.CHANGE_ORDER_APPROVED,
+                object_type='change_order', object_id=co.pk, sender=user,
             )
 
         elif user.role in ('admin', 'project_manager', 'site_supervisor'):
@@ -122,6 +142,26 @@ class ChangeOrderApproveView(APIView):
             if co.status in (ChangeOrderStatus.DRAFT, ChangeOrderStatus.SUBMITTED):
                 co.status = ChangeOrderStatus.IN_REVIEW
                 co.save(update_fields=['status', 'updated_at'])
+            approval.refresh_from_db()
+            if not approval.client_approved_at:
+                days = co.schedule_days_impact or 0
+                notify_client(
+                    co.project,
+                    title='Una orden de cambio requiere tu firma',
+                    intro=(
+                        f'Preparamos la orden de cambio #{co.number}: "{co.title}". '
+                        f'Revisa el detalle y apruébala o recházala desde tu portal.'
+                    ),
+                    rows=[
+                        ('Orden de cambio', f'#{co.number} — {co.title}'),
+                        ('Impacto en costo', fmt_gtq(co.amount_gtq)),
+                        ('Impacto en plazo', f'{days:+d} días' if days else 'Sin impacto'),
+                    ],
+                    badge='Requiere tu firma',
+                    tab='change_orders', cta_label='Revisar orden de cambio',
+                    notification_type=NotificationType.APPROVAL_REQUIRED,
+                    object_type='change_order', object_id=co.pk, sender=user,
+                )
 
         else:
             return Response(
@@ -145,6 +185,7 @@ class ChangeOrderRejectView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, project_pk, co_pk):
+        _assert_project_access(project_pk, request.user)
         co = get_object_or_404(ChangeOrder, pk=co_pk, project_id=project_pk)
 
         if co.status not in (
@@ -163,6 +204,13 @@ class ChangeOrderRejectView(APIView):
         if user.role == 'client_portal':
             co.client_notes = notes
             co.save(update_fields=['status', 'client_notes', 'updated_at'])
+            notify_team(
+                co.project,
+                title=f'El cliente rechazó la orden de cambio #{co.number} — {co.project.name}',
+                body=notes or 'Sin comentario.',
+                notification_type=NotificationType.SYSTEM,
+                object_type='change_order', object_id=co.pk, sender=user,
+            )
         else:
             co.company_notes = notes
             co.save(update_fields=['status', 'company_notes', 'updated_at'])

@@ -25,7 +25,10 @@ from .serializers import (
     QuoteTemplateSerializer,
 )
 
-INTERNAL_ROLES = ('admin', 'project_manager', 'site_supervisor', 'team_member', 'contractor')
+from apps.communications.client_notify import notify_client, notify_team, fmt_gtq, fmt_date, portal_url
+from apps.communications.models import NotificationType
+
+INTERNAL_ROLES = ('admin', 'project_manager', 'site_supervisor', 'team_member', 'contractor', 'viewer')
 
 
 def _assert_project_access(project_pk, user):
@@ -306,6 +309,7 @@ class MilestoneApproveView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, project_pk, milestone_pk):
+        _assert_project_access(project_pk, request.user)
         milestone = get_object_or_404(
             PaymentMilestone, pk=milestone_pk, project_id=project_pk,
         )
@@ -333,6 +337,13 @@ class MilestoneApproveView(APIView):
                 ip_address=request.META.get('REMOTE_ADDR'),
                 notes=notes,
             )
+            notify_team(
+                milestone.project,
+                title=f'El cliente firmó el hito "{milestone.name}" — {milestone.project.name}',
+                body=notes or f'Monto: {fmt_gtq(milestone.amount_gtq)}',
+                notification_type=NotificationType.MILESTONE_APPROVED,
+                object_type='payment_milestone', object_id=milestone.pk, sender=user,
+            )
 
         elif user.role in ('admin', 'project_manager', 'site_supervisor'):
             if approval.company_approved_at:
@@ -344,6 +355,25 @@ class MilestoneApproveView(APIView):
             if milestone.status == MilestoneStatus.EVIDENCE_SUBMITTED:
                 milestone.status = MilestoneStatus.AWAITING_APPROVAL
                 milestone.save(update_fields=['status', 'updated_at'])
+            approval.refresh_from_db()
+            if not approval.client_approved_at:
+                notify_client(
+                    milestone.project,
+                    title='Un hito de pago requiere tu firma',
+                    intro=(
+                        f'Completamos el hito "{milestone.name}". Revisa la evidencia en tu portal '
+                        f'y fírmalo para continuar con el proceso de pago.'
+                    ),
+                    rows=[
+                        ('Hito', milestone.name),
+                        ('Monto', fmt_gtq(milestone.amount_gtq)),
+                        ('Fecha estimada', fmt_date(milestone.due_date)),
+                    ],
+                    badge='Requiere tu firma',
+                    tab='milestones', cta_label='Revisar y firmar',
+                    notification_type=NotificationType.APPROVAL_REQUIRED,
+                    object_type='payment_milestone', object_id=milestone.pk, sender=user,
+                )
 
         else:
             return Response(
@@ -418,6 +448,18 @@ class MilestoneMarkPaidView(APIView):
         milestone.status  = MilestoneStatus.PAID
         milestone.paid_at = timezone.now()
         milestone.save(update_fields=['status', 'paid_at', 'updated_at'])
+
+        notify_client(
+            milestone.project,
+            title='Confirmamos tu pago',
+            intro=f'Registramos el pago del hito "{milestone.name}". ¡Gracias!',
+            rows=[('Hito', milestone.name), ('Monto', fmt_gtq(milestone.amount_gtq)),
+                  ('Fecha de registro', fmt_date(timezone.localdate()))],
+            badge='Pago recibido',
+            tab='estado_cuenta', cta_label='Ver estado de cuenta',
+            notification_type=NotificationType.MILESTONE_PAID,
+            object_type='payment_milestone', object_id=milestone.pk, sender=request.user,
+        )
 
         return Response(PaymentMilestoneSerializer(milestone).data)
 
@@ -718,7 +760,7 @@ def _send_quote_email(quote: Quote, request=None):
       </div>
       {'<p style="font-size:13px;color:#6b7280;margin:0 0 4px;"><strong>Válida hasta:</strong> ' + str(quote.valid_until) + '</p>' if quote.valid_until else ''}
       <p style="font-size:13px;color:#6b7280;">Por favor ingresa a tu portal para revisar el detalle, aprobar, solicitar cambios o rechazar.</p>
-      <a href="#" class="cta">Ver cotización en el portal</a>
+      <a href="{portal_url(project, 'cotizacion')}" class="cta">Ver cotización en el portal</a>
     </div>
     <div class="footer">Este mensaje fue generado automáticamente por {company_name}. No responder a este correo.</div>
   </div>
@@ -785,6 +827,13 @@ class QuoteApproveView(APIView):
         quote.status = 'approved'
         quote.decided_at = timezone.now()
         quote.save()
+        notify_team(
+            quote.project,
+            title=f'✅ El cliente aprobó la cotización {quote.quote_number} — {quote.project.name}',
+            body='La cotización fue aprobada desde el portal.',
+            notification_type=NotificationType.SYSTEM,
+            object_type='quote', object_id=quote.pk, sender=request.user,
+        )
         serializer = QuoteSerializer(quote, context={'request': request})
         # Verificación de stock
         stock_alerts = []
@@ -822,6 +871,13 @@ class QuoteRequestChangesView(APIView):
         quote.client_comment = comment
         quote.decided_at = timezone.now()
         quote.save()
+        notify_team(
+            quote.project,
+            title=f'El cliente pidió cambios en la cotización {quote.quote_number} — {quote.project.name}',
+            body=comment[:500],
+            notification_type=NotificationType.SYSTEM,
+            object_type='quote', object_id=quote.pk, sender=request.user,
+        )
         serializer = QuoteSerializer(quote, context={'request': request})
         return Response(serializer.data)
 
@@ -841,6 +897,13 @@ class QuoteRejectView(APIView):
         quote.client_comment = comment
         quote.decided_at = timezone.now()
         quote.save()
+        notify_team(
+            quote.project,
+            title=f'❌ El cliente rechazó la cotización {quote.quote_number} — {quote.project.name}',
+            body=comment[:500] or 'Sin comentario.',
+            notification_type=NotificationType.SYSTEM,
+            object_type='quote', object_id=quote.pk, sender=request.user,
+        )
         serializer = QuoteSerializer(quote, context={'request': request})
         return Response(serializer.data)
 

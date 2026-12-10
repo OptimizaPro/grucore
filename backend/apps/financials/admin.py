@@ -1,7 +1,7 @@
 from django.contrib import admin
 from unfold.admin import ModelAdmin
 from apps.core.admin_mixins import CRUDActionsMixin
-from .models import Expense, Invoice
+from .models import Expense, Invoice, PaymentReceipt
 
 
 @admin.register(Expense)
@@ -75,3 +75,31 @@ class InvoiceAdmin(CRUDActionsMixin, ModelAdmin):
         if not obj.created_by_id:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
+
+
+@admin.register(PaymentReceipt)
+class PaymentReceiptAdmin(CRUDActionsMixin, ModelAdmin):
+    list_display    = ('project', 'amount_gtq', 'method', 'reference', 'payment_date', 'status', 'submitted_by', 'created_at')
+    list_filter     = ('status', 'method')
+    search_fields   = ('reference', 'notes', 'project__name')
+    date_hierarchy  = 'payment_date'
+    readonly_fields = ('submitted_by', 'reviewed_by', 'reviewed_at', 'created_at', 'updated_at')
+
+    fieldsets = (
+        (None, {
+            'fields': (
+                ('project', 'status'),
+                ('invoice', 'milestone'),
+                ('amount_gtq', 'payment_date'),
+                ('method', 'reference'),
+                'file', 'notes',
+            ),
+        }),
+        ('Revisión', {
+            'fields': (('reviewed_by', 'reviewed_at'), 'review_notes'),
+        }),
+        ('Auditoría', {
+            'fields': (('submitted_by', 'created_at', 'updated_at'),),
+            'classes': ['collapse'],
+        }),
+    )

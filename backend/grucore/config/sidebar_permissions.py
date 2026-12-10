@@ -27,6 +27,7 @@ def perm_rfis(request):           return _has_any(request, 'documents.view_rfi')
 def perm_submittals(request):     return _has_any(request, 'documents.view_submittal')
 def perm_punch(request):          return _has_any(request, 'documents.view_punchitem')
 def perm_change_orders(request):  return _has_any(request, 'change_orders.view_changeorder')
+def perm_selections(request):     return _has_any(request, 'selections.view_selection')
 
 # ── Aprovisionamiento ─────────────────────────────────────────────────────────
 def perm_suppliers(request):      return _has_any(request, 'suppliers.view_supplier')
@@ -51,6 +52,7 @@ def perm_depreciation(request):   return _has_any(request, 'assets.view_assetdep
 # ── Finanzas ──────────────────────────────────────────────────────────────────
 def perm_expenses(request):       return _has_any(request, 'financials.view_expense')
 def perm_invoices(request):       return _has_any(request, 'financials.view_invoice')
+def perm_payment_receipts(request): return _has_any(request, 'financials.view_paymentreceipt')
 
 # ── Contabilidad ──────────────────────────────────────────────────────────────
 def perm_journal(request):        return _has_any(request, 'ledger.view_journalentry')
@@ -88,3 +90,10 @@ def perm_groups(request):         return _has_any(request, 'auth.view_group')
 def perm_celery_tasks(request):   return _has_any(request, 'django_celery_beat.view_periodictask')
 def perm_celery_results(request): return _has_any(request, 'django_celery_results.view_taskresult')
 def perm_company(request):        return _has_any(request, 'core.view_companysettings')
+
+
+# ── Entrega y postventa ───────────────────────────────────────────────────────
+def perm_handovers(request):      return _has_any(request, 'handover.view_handover')
+def perm_warranty(request):       return _has_any(request, 'handover.view_warrantyclaim')
+def perm_feedback(request):       return _has_any(request, 'handover.view_clientfeedback')
+def perm_referrals(request):      return _has_any(request, 'handover.view_referral')

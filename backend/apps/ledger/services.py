@@ -679,6 +679,7 @@ class ProjectPnLService:
         """Versión compacta del P&L para dashboards."""
         pnl = self.get_pnl()
         return {
+            'project_id':        self.project.pk,
             'project_name':      self.project.name,
             'revenue':           pnl['gross_revenue'],
             'cost':              pnl['total_direct_cost'],

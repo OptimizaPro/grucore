@@ -42,7 +42,9 @@ export default function PortalLoginPage() {
     setErrorMsg('')
     try {
       await login(email, password)
-      window.location.href = '/portal/dashboard'
+      // Volver al destino original (p. ej. un enlace de email); solo rutas internas del portal
+      const next = new URLSearchParams(window.location.search).get('next') ?? ''
+      window.location.href = /^\/portal\/dashboard(\?|$)/.test(next) ? next : '/portal/dashboard'
     } catch (err: any) {
       setState('error')
       setErrorMsg(

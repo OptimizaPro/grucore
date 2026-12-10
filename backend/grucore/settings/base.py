@@ -62,6 +62,8 @@ LOCAL_APPS = [
     'apps.portfolio',
     'apps.design_studio',
     'apps.scheduling',
+    'apps.selections',
+    'apps.handover',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -75,6 +77,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Portal de cliente: denegar por defecto todo lo que no sea del portal
+    'apps.core.client_portal_guard.ClientPortalGuardMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -164,6 +168,39 @@ if USE_S3:
     }
     MEDIA_URL = f"https://rvprwttonwjolnwwrshp.supabase.co/storage/v1/object/public/{_S3_BUCKET}/"
 
+# ─── Storage privado (comprobantes de pago y otros documentos sensibles) ──────
+# Nunca se sirve por URL pública: Django lo entrega tras validar un enlace firmado.
+#  · S3 + SUPABASE_PRIVATE_BUCKET → bucket privado (crear en Supabase como "private").
+#  · S3 sin bucket privado        → mismo bucket público, con rutas UUID (fallback; ver log).
+#  · Local                        → carpeta private_media/ (fuera de MEDIA_ROOT).
+SUPABASE_PRIVATE_BUCKET = env('SUPABASE_PRIVATE_BUCKET', default='')
+if USE_S3:
+    if SUPABASE_PRIVATE_BUCKET:
+        STORAGES['private'] = {
+            'BACKEND': 'storages.backends.s3boto3.S3Boto3Storage',
+            'OPTIONS': {
+                'endpoint_url':      env('SUPABASE_S3_ENDPOINT'),
+                'bucket_name':       SUPABASE_PRIVATE_BUCKET,
+                'access_key':        env('SUPABASE_ACCESS_KEY_ID'),
+                'secret_key':        env('SUPABASE_SECRET_ACCESS_KEY'),
+                'region_name':       env('SUPABASE_S3_REGION', default='us-east-1'),
+                'default_acl':       None,
+                'file_overwrite':    False,
+                'querystring_auth':  True,
+                'querystring_expire': 600,
+                'transfer_config':   STORAGES['default']['OPTIONS']['transfer_config'],
+            },
+        }
+    else:
+        STORAGES['private'] = STORAGES['default']
+else:
+    STORAGES = {
+        'default':     {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+        'private':     {'BACKEND': 'django.core.files.storage.FileSystemStorage',
+                        'OPTIONS': {'location': str(BASE_DIR / 'private_media'), 'base_url': None}},
+    }
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ─── Django REST Framework ────────────────────────────────────────────────────
@@ -244,6 +281,17 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_ROUTES = {
     'apps.*.tasks.*': {'queue': 'default'},
+}
+
+from celery.schedules import crontab  # noqa: E402
+
+# DatabaseScheduler (django_celery_beat) sincroniza estas entradas en la BD;
+# se pueden pausar o ajustar después desde el admin → Tareas periódicas.
+CELERY_BEAT_SCHEDULE = {
+    'weekly-client-digest': {
+        'task':     'communications.send_weekly_client_digests',
+        'schedule': crontab(hour=8, minute=0, day_of_week='monday'),
+    },
 }
 
 # ─── Moneda ───────────────────────────────────────────────────────────────────
@@ -363,6 +411,7 @@ UNFOLD = {
                     {"title": _("Submittals"),          "icon": "assignment_turned_in","link": reverse_lazy("admin:documents_submittal_changelist"),                   "permission": "grucore.config.sidebar_permissions.perm_submittals"},
                     {"title": _("Punch items"),         "icon": "checklist",           "link": reverse_lazy("admin:documents_punchitem_changelist"),                   "permission": "grucore.config.sidebar_permissions.perm_punch"},
                     {"title": _("Órdenes de cambio"),   "icon": "change_circle",       "link": reverse_lazy("admin:change_orders_changeorder_changelist"),             "permission": "grucore.config.sidebar_permissions.perm_change_orders"},
+                    {"title": _("Selección de acabados"), "icon": "palette",           "link": reverse_lazy("admin:selections_selection_changelist"),                  "permission": "grucore.config.sidebar_permissions.perm_selections"},
                 ],
             },
 
@@ -408,6 +457,7 @@ UNFOLD = {
                 "items": [
                     {"title": _("Gastos"),              "icon": "receipt_long",    "link": reverse_lazy("admin:financials_expense_changelist"),                        "permission": "grucore.config.sidebar_permissions.perm_expenses"},
                     {"title": _("Facturas"),            "icon": "description",     "link": reverse_lazy("admin:financials_invoice_changelist"),                       "permission": "grucore.config.sidebar_permissions.perm_invoices"},
+                    {"title": _("Comprobantes de pago"),"icon": "price_check",     "link": reverse_lazy("admin:financials_paymentreceipt_changelist"),                "permission": "grucore.config.sidebar_permissions.perm_payment_receipts"},
                 ],
             },
 
@@ -448,6 +498,19 @@ UNFOLD = {
                     {"title": _("Leads"),               "icon": "contacts",        "link": reverse_lazy("admin:crm_lead_changelist"),                                 "permission": "grucore.config.sidebar_permissions.perm_leads"},
                     {"title": _("Pipelines"),           "icon": "view_kanban",     "link": reverse_lazy("admin:crm_pipeline_changelist"),                             "permission": "grucore.config.sidebar_permissions.perm_pipelines"},
                     {"title": _("Actividades"),         "icon": "timeline",        "link": reverse_lazy("admin:crm_leadactivity_changelist"),                         "permission": "grucore.config.sidebar_permissions.perm_activities"},
+                ],
+            },
+
+            # ── 8b. Entrega y postventa ───────────────────────────────────────
+            {
+                "title": _("Entrega y postventa"),
+                "separator": True,
+                "collapsible": True,
+                "items": [
+                    {"title": _("Entregas"),            "icon": "key",             "link": reverse_lazy("admin:handover_handover_changelist"),                        "permission": "grucore.config.sidebar_permissions.perm_handovers"},
+                    {"title": _("Garantías"),           "icon": "verified_user",   "link": reverse_lazy("admin:handover_warrantyclaim_changelist"),                   "permission": "grucore.config.sidebar_permissions.perm_warranty"},
+                    {"title": _("Encuestas"),           "icon": "star_rate",       "link": reverse_lazy("admin:handover_clientfeedback_changelist"),                  "permission": "grucore.config.sidebar_permissions.perm_feedback"},
+                    {"title": _("Referidos"),           "icon": "group_add",       "link": reverse_lazy("admin:handover_referral_changelist"),                        "permission": "grucore.config.sidebar_permissions.perm_referrals"},
                 ],
             },
 

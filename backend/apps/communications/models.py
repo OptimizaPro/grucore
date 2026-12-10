@@ -11,6 +11,10 @@ class NotificationType(models.TextChoices):
     CHANGE_ORDER_SUBMITTED = 'change_order_submitted', 'Orden de cambio enviada'
     CHANGE_ORDER_APPROVED  = 'change_order_approved',  'Orden de cambio aprobada'
     MESSAGE_RECEIVED       = 'message_received',       'Mensaje recibido'
+    APPROVAL_REQUIRED      = 'approval_required',      'Requiere aprobación'
+    INVOICE_ISSUED         = 'invoice_issued',         'Factura emitida'
+    PAYMENT_RECEIPT        = 'payment_receipt',        'Comprobante de pago'
+    WEEKLY_DIGEST          = 'weekly_digest',          'Resumen semanal'
     SYSTEM                 = 'system',                 'Sistema'
 
 

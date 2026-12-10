@@ -400,7 +400,8 @@ export default function CalendarioPage() {
         getEvents(),
         getMyProjects().then(r => r.results),
         getUsers(),
-        getLeads(),
+        // El CRM no está disponible para todos los roles: sin leads, el calendario sigue funcionando
+        getLeads().catch(() => [] as Awaited<ReturnType<typeof getLeads>>),
       ])
       setUser(me)
       setEvents(evts)
@@ -591,7 +592,7 @@ export default function CalendarioPage() {
                 popup
                 style={{ height: 620 }}
                 messages={{
-                  next: 'Siguiente', back: 'Anterior', today: 'Hoy',
+                  next: 'Siguiente', previous: 'Anterior', today: 'Hoy',
                   month: 'Mes', week: 'Semana', day: 'Día', agenda: 'Agenda',
                   date: 'Fecha', time: 'Hora', event: 'Evento',
                   noEventsInRange: 'Sin eventos en este período.',

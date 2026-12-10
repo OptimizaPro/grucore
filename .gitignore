@@ -27,6 +27,7 @@ backend/.venv/
 backend/venv/
 backend/staticfiles/
 backend/media/
+backend/private_media/
 backend/*.egg-info/
 backend/.pytest_cache/
 

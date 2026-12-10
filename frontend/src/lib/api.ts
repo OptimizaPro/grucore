@@ -117,6 +117,8 @@ export interface User {
   avatar_url: string
   preferred_language: string
   preferred_currency: string
+  email_notifications?: boolean
+  weekly_digest?: boolean
 }
 
 export interface Phase {
@@ -242,6 +244,7 @@ export interface ProjectList {
 }
 
 export interface ProjectDetail extends ProjectList {
+  adjusted_end?: string | null
   description: string
   address: string
   city: string
@@ -286,7 +289,7 @@ export function getMe(): Promise<User> {
   return apiFetch<User>('/api/users/me/')
 }
 
-export function updateMe(data: Partial<Pick<User, 'first_name' | 'last_name' | 'phone' | 'preferred_language' | 'preferred_currency'>>): Promise<User> {
+export function updateMe(data: Partial<Pick<User, 'first_name' | 'last_name' | 'phone' | 'preferred_language' | 'preferred_currency' | 'email_notifications' | 'weekly_digest'>>): Promise<User> {
   return apiFetch<User>('/api/users/me/', { method: 'PATCH', body: JSON.stringify(data) })
 }
 
@@ -401,7 +404,7 @@ export interface DashboardProjectHealth {
 }
 
 export interface DashboardAttentionItem {
-  kind: 'rfi' | 'change_order' | 'milestone' | 'punch'
+  kind: 'rfi' | 'change_order' | 'milestone' | 'punch' | 'receipt' | 'selection' | 'warranty'
   title: string
   project_id: number
   project_name: string
@@ -425,6 +428,10 @@ export interface DashboardSummary {
       milestones_pending: number
       unread_messages: number
       expenses_pending?: number
+      receipts_pending?: number
+      selections_overdue?: number
+      selections_to_confirm?: number
+      warranty_open?: number
     }
     items: DashboardAttentionItem[]
   }
@@ -468,6 +475,483 @@ export interface DashboardSummary {
     quotes_approved_90d: number
     quotes_rejected_90d: number
   }
+}
+
+// ─── Estado de cuenta y comprobantes de pago ─────────────────────────────────
+
+export type PaymentMethod = 'transfer' | 'deposit' | 'check' | 'card' | 'cash' | 'other'
+export type PaymentReceiptStatus = 'pending' | 'confirmed' | 'rejected'
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  transfer: 'Transferencia bancaria',
+  deposit:  'Depósito bancario',
+  check:    'Cheque',
+  card:     'Tarjeta',
+  cash:     'Efectivo',
+  other:    'Otro',
+}
+
+export interface PaymentReceipt {
+  id: number
+  project: number
+  invoice: number | null
+  invoice_number: string | null
+  milestone: number | null
+  milestone_name: string | null
+  amount_gtq: string
+  payment_date: string
+  method: PaymentMethod
+  method_display: string
+  reference: string
+  file_url: string | null
+  notes: string
+  status: PaymentReceiptStatus
+  status_display: string
+  submitted_by_name: string | null
+  reviewed_by_name: string | null
+  reviewed_at: string | null
+  review_notes: string
+  created_at: string
+  applied?: string[]
+}
+
+export interface StatementInvoice {
+  id: number
+  invoice_number: string
+  fel_number: string
+  title: string
+  issue_date: string
+  due_date: string | null
+  amount: number
+  tax: number
+  total: number
+  status: 'sent' | 'viewed' | 'overdue' | 'paid'
+  paid_at: string | null
+  milestone_id: number | null
+  has_pending_receipt: boolean
+}
+
+export interface ProjectStatement {
+  project: { id: number; name: string }
+  as_of: string
+  contract: {
+    original: number
+    change_orders_total: number
+    current: number
+    change_orders: { id: number; number: number; title: string; amount: number; schedule_days_impact: number }[]
+  }
+  totals: {
+    invoiced: number
+    paid: number
+    balance: number
+    overdue: number
+    to_invoice: number
+    paid_pct_of_contract: number | null
+  }
+  invoices: StatementInvoice[]
+  milestones: {
+    id: number; name: string; amount: number; due_date: string | null
+    status: string; paid_at: string | null; has_pending_receipt: boolean
+  }[]
+  payments: { kind: 'invoice' | 'milestone' | 'receipt'; label: string; amount: number; date: string | null }[]
+  receipts: PaymentReceipt[]
+  bank_info: {
+    bank_name: string
+    account_name: string
+    account_number: string
+    account_type: string
+    payment_instructions: string
+  } | null
+}
+
+export function getProjectStatement(projectId: number): Promise<ProjectStatement> {
+  return apiFetch<ProjectStatement>(`/api/projects/${projectId}/statement/`)
+}
+
+export function getPaymentReceipts(projectId: number): Promise<PaymentReceipt[]> {
+  return apiFetch<PaymentReceipt[]>(`/api/projects/${projectId}/payment-receipts/`)
+}
+
+export function uploadPaymentReceipt(
+  projectId: number,
+  data: {
+    file: File
+    amount_gtq: string
+    payment_date: string
+    method: PaymentMethod
+    reference?: string
+    notes?: string
+    invoice?: number | null
+    milestone?: number | null
+  },
+): Promise<PaymentReceipt> {
+  const fd = new FormData()
+  fd.append('file', data.file)
+  fd.append('amount_gtq', data.amount_gtq)
+  fd.append('payment_date', data.payment_date)
+  fd.append('method', data.method)
+  if (data.reference) fd.append('reference', data.reference)
+  if (data.notes) fd.append('notes', data.notes)
+  if (data.invoice) fd.append('invoice', String(data.invoice))
+  if (data.milestone) fd.append('milestone', String(data.milestone))
+  return apiFetch<PaymentReceipt>(`/api/projects/${projectId}/payment-receipts/`, { method: 'POST', body: fd })
+}
+
+export function reviewPaymentReceipt(
+  projectId: number,
+  receiptId: number,
+  action: 'confirm' | 'reject',
+  notes = '',
+  apply = true,
+): Promise<PaymentReceipt> {
+  return apiFetch<PaymentReceipt>(`/api/projects/${projectId}/payment-receipts/${receiptId}/review/`, {
+    method: 'POST',
+    body: JSON.stringify({ action, notes, apply }),
+  })
+}
+
+// ─── Selección de acabados ────────────────────────────────────────────────────
+
+export type SelectionStatus = 'draft' | 'open' | 'selected' | 'confirmed' | 'cancelled'
+export type SelectionCategory =
+  | 'flooring' | 'tiles' | 'countertops' | 'cabinets' | 'fixtures'
+  | 'lighting' | 'paint' | 'appliances' | 'openings' | 'other'
+
+export const SELECTION_CATEGORY_LABELS: Record<SelectionCategory, string> = {
+  flooring:    'Pisos',
+  tiles:       'Azulejos / revestimientos',
+  countertops: 'Encimeras / tableros',
+  cabinets:    'Gabinetes / carpintería',
+  fixtures:    'Grifería y sanitarios',
+  lighting:    'Iluminación',
+  paint:       'Pintura y colores',
+  appliances:  'Electrodomésticos',
+  openings:    'Puertas y ventanas',
+  other:       'Otro',
+}
+
+export interface SelectionOption {
+  id: number
+  selection: number
+  name: string
+  description: string
+  image_url: string
+  image_display_url: string | null
+  price_delta_gtq: string
+  supplier: string
+  lead_time_days: number | null
+  product: number | null
+  is_recommended: boolean
+  order: number
+}
+
+export interface Selection {
+  id: number
+  project: number
+  phase: number | null
+  phase_name: string | null
+  title: string
+  category: SelectionCategory
+  category_display: string
+  location: string
+  description: string
+  due_date: string | null
+  allowance_gtq: string | null
+  status: SelectionStatus
+  status_display: string
+  order: number
+  is_overdue: boolean
+  chosen_option: number | null
+  chosen_by_name: string | null
+  chosen_at: string | null
+  client_notes: string
+  change_order: number | null
+  change_order_number: number | null
+  change_order_status: string | null
+  published_at: string | null
+  confirmed_at: string | null
+  options: SelectionOption[]
+  created_at: string
+  updated_at: string
+}
+
+export type SelectionPayload = Partial<Pick<Selection,
+  'title' | 'category' | 'location' | 'description' | 'due_date' | 'allowance_gtq' | 'phase' | 'order'>>
+
+export interface SelectionOptionPayload {
+  name: string
+  description?: string
+  price_delta_gtq?: string
+  supplier?: string
+  lead_time_days?: number | null
+  image_url?: string
+  is_recommended?: boolean
+  image?: File | null
+}
+
+const selBase = (projectId: number) => `/api/projects/${projectId}/selections/`
+
+export function getSelections(projectId: number): Promise<Selection[]> {
+  return apiFetch<Selection[]>(selBase(projectId))
+}
+
+export function createSelection(projectId: number, data: SelectionPayload): Promise<Selection> {
+  return apiFetch<Selection>(selBase(projectId), { method: 'POST', body: JSON.stringify(data) })
+}
+
+export function updateSelection(projectId: number, id: number, data: SelectionPayload): Promise<Selection> {
+  return apiFetch<Selection>(`${selBase(projectId)}${id}/`, { method: 'PATCH', body: JSON.stringify(data) })
+}
+
+export function deleteSelection(projectId: number, id: number): Promise<void> {
+  return apiFetch<void>(`${selBase(projectId)}${id}/`, { method: 'DELETE' })
+}
+
+export function selectionAction(
+  projectId: number, id: number, action: 'publish' | 'confirm' | 'reopen' | 'cancel',
+): Promise<Selection> {
+  return apiFetch<Selection>(`${selBase(projectId)}${id}/${action}/`, { method: 'POST' })
+}
+
+export function chooseSelectionOption(projectId: number, id: number, option: number, notes = ''): Promise<Selection> {
+  return apiFetch<Selection>(`${selBase(projectId)}${id}/choose/`, {
+    method: 'POST', body: JSON.stringify({ option, notes }),
+  })
+}
+
+function optionFormData(data: Partial<SelectionOptionPayload>): FormData {
+  const fd = new FormData()
+  Object.entries(data).forEach(([k, v]) => {
+    if (v === undefined || v === null) return
+    if (k === 'image') { if (v instanceof File) fd.append('image', v); return }
+    fd.append(k, typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v))
+  })
+  return fd
+}
+
+export function createSelectionOption(projectId: number, selectionId: number, data: SelectionOptionPayload): Promise<SelectionOption> {
+  return apiFetch<SelectionOption>(`${selBase(projectId)}${selectionId}/options/`, { method: 'POST', body: optionFormData(data) })
+}
+
+export function updateSelectionOption(
+  projectId: number, selectionId: number, optionId: number, data: Partial<SelectionOptionPayload>,
+): Promise<SelectionOption> {
+  return apiFetch<SelectionOption>(`${selBase(projectId)}${selectionId}/options/${optionId}/`, {
+    method: 'PATCH', body: optionFormData(data),
+  })
+}
+
+export function deleteSelectionOption(projectId: number, selectionId: number, optionId: number): Promise<void> {
+  return apiFetch<void>(`${selBase(projectId)}${selectionId}/options/${optionId}/`, { method: 'DELETE' })
+}
+
+// ─── Cronograma ───────────────────────────────────────────────────────────────
+
+export interface TimelinePhase {
+  id: number
+  name: string
+  status: string
+  status_display: string
+  start_date: string | null
+  end_date: string | null
+  progress_pct: number
+  tasks_total: number
+  tasks_done: number
+  is_late: boolean
+}
+
+export interface TimelineUpcoming {
+  date: string
+  kind: 'phase_start' | 'phase_end' | 'milestone' | 'selection' | 'meeting' | 'handover'
+  title: string
+  detail: string
+  action_required: boolean
+}
+
+export interface ProjectTimeline {
+  today: string
+  project: {
+    id: number; name: string; status: string
+    start_date: string | null; estimated_end: string | null; adjusted_end: string | null
+    schedule_days_added: number; actual_end: string | null; progress_pct: number; days_to_end: number | null
+  }
+  range: { start: string | null; end: string | null }
+  phases: TimelinePhase[]
+  milestones: { id: number; name: string; due_date: string | null; status: string; status_display: string; amount: string }[]
+  selections: { id: number; title: string; due_date: string | null; status: string; status_display: string }[]
+  meetings: { id: number; title: string; start: string; end: string; location: string }[]
+  upcoming: TimelineUpcoming[]
+}
+
+export function getProjectTimeline(projectId: number): Promise<ProjectTimeline> {
+  return apiFetch<ProjectTimeline>(`/api/projects/${projectId}/timeline/`)
+}
+
+// ─── Entrega y garantía ───────────────────────────────────────────────────────
+
+export type HandoverStatus = 'planning' | 'walkthrough' | 'pending_signature' | 'signed'
+export type ClaimStatus = 'submitted' | 'in_review' | 'scheduled' | 'resolved' | 'rejected'
+export type ClaimUrgency = 'low' | 'normal' | 'urgent'
+
+export interface Handover {
+  id: number
+  project: number
+  status: HandoverStatus
+  status_display: string
+  walkthrough_at: string | null
+  warranty_months: number
+  delivered_on: string | null
+  warranty_ends_on: string | null
+  warranty_active: boolean
+  notes: string
+  company_signed_by_name: string | null
+  company_signed_at: string | null
+  client_signer_name: string
+  client_signed_at: string | null
+}
+
+export interface HandoverPunchItem {
+  id: number
+  number: number
+  description: string
+  location: string
+  status: 'open' | 'in_progress' | 'resolved' | 'closed'
+  status_display: string
+  priority: string
+  photo_urls: string[]
+  resolution_notes: string
+  resolved_at: string | null
+  created_at: string
+  reported_by_client: boolean
+}
+
+export interface WarrantyClaim {
+  id: number
+  project: number
+  number: number
+  title: string
+  description: string
+  location: string
+  urgency: ClaimUrgency
+  urgency_display: string
+  photo_urls: string[]
+  status: ClaimStatus
+  status_display: string
+  within_warranty: boolean
+  visit_at: string | null
+  resolution_notes: string
+  resolved_at: string | null
+  created_by_name: string | null
+  created_at: string
+}
+
+export interface ClientFeedback {
+  id: number
+  score: number
+  comment: string
+  allow_testimonial: boolean
+  nps_group: 'promoter' | 'passive' | 'detractor'
+  created_at: string
+}
+
+export interface HandoverState {
+  handover: Handover | null
+  punch_items: HandoverPunchItem[]
+  open_punch_count: number
+  warranty_claims: WarrantyClaim[]
+  feedback: ClientFeedback | null
+  can_edit: boolean
+  project: { id: number; name: string; status: string }
+}
+
+const hBase = (projectId: number) => `/api/projects/${projectId}`
+
+export function getHandover(projectId: number): Promise<HandoverState> {
+  return apiFetch<HandoverState>(`${hBase(projectId)}/handover/`)
+}
+
+export function updateHandover(
+  projectId: number,
+  data: Partial<Pick<Handover, 'walkthrough_at' | 'warranty_months' | 'notes' | 'delivered_on'>>,
+): Promise<HandoverState> {
+  return apiFetch<HandoverState>(`${hBase(projectId)}/handover/`, { method: 'PATCH', body: JSON.stringify(data) })
+}
+
+export function markHandoverReady(projectId: number, force = false): Promise<HandoverState> {
+  return apiFetch<HandoverState>(`${hBase(projectId)}/handover/ready/`, { method: 'POST', body: JSON.stringify({ force }) })
+}
+
+export function signHandover(projectId: number, signerName: string): Promise<HandoverState> {
+  return apiFetch<HandoverState>(`${hBase(projectId)}/handover/sign/`, {
+    method: 'POST', body: JSON.stringify({ signer_name: signerName, accept: true }),
+  })
+}
+
+/** Descarga el acta (requiere el token, por eso no sirve un <a href> directo). */
+export async function openHandoverPdf(projectId: number): Promise<void> {
+  // La ventana se abre en el gesto del usuario (antes del await) para que no la bloquee el navegador.
+  const win = typeof window !== 'undefined' ? window.open('', '_blank') : null
+  try {
+    const token = getAccessToken() ?? (await refreshAccessToken())
+    const res = await fetch(`${API_URL}${hBase(projectId)}/handover/pdf/`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error('No se pudo descargar el acta')
+    const url = URL.createObjectURL(await res.blob())
+    if (win) { win.opener = null; win.location.href = url }
+    else {
+      const a = document.createElement('a')
+      a.href = url; a.download = `acta-entrega-${projectId}.pdf`; a.click()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e) {
+    win?.close()
+    throw e
+  }
+}
+
+function photosForm(fields: Record<string, string | undefined>, photos: File[]): FormData {
+  const fd = new FormData()
+  Object.entries(fields).forEach(([k, v]) => { if (v) fd.append(k, v) })
+  photos.forEach((f) => fd.append('photos', f))
+  return fd
+}
+
+export function reportHandoverPunch(projectId: number, description: string, location: string, photos: File[]): Promise<HandoverState> {
+  return apiFetch<HandoverState>(`${hBase(projectId)}/handover/punch/`, {
+    method: 'POST', body: photosForm({ description, location }, photos),
+  })
+}
+
+export function createWarrantyClaim(
+  projectId: number,
+  data: { title: string; description: string; location?: string; urgency: ClaimUrgency },
+  photos: File[],
+): Promise<WarrantyClaim> {
+  return apiFetch<WarrantyClaim>(`${hBase(projectId)}/warranty-claims/`, {
+    method: 'POST', body: photosForm(data, photos),
+  })
+}
+
+export function updateWarrantyClaim(
+  projectId: number, claimId: number,
+  data: Partial<Pick<WarrantyClaim, 'status' | 'visit_at' | 'resolution_notes' | 'urgency'>>,
+): Promise<WarrantyClaim> {
+  return apiFetch<WarrantyClaim>(`${hBase(projectId)}/warranty-claims/${claimId}/`, {
+    method: 'PATCH', body: JSON.stringify(data),
+  })
+}
+
+export function submitFeedback(
+  projectId: number, data: { score: number; comment: string; allow_testimonial: boolean },
+): Promise<ClientFeedback> {
+  return apiFetch<ClientFeedback>(`${hBase(projectId)}/feedback/`, { method: 'POST', body: JSON.stringify(data) })
+}
+
+export function submitReferral(
+  projectId: number, data: { name: string; phone: string; email?: string; notes?: string },
+): Promise<{ id: number; detail: string }> {
+  return apiFetch(`${hBase(projectId)}/referrals/`, { method: 'POST', body: JSON.stringify(data) })
 }
 
 export function getDashboardSummary(): Promise<DashboardSummary> {
@@ -1360,7 +1844,7 @@ export function deleteSupplier(id: number): Promise<void> {
 
 // ─── ERP — Documentos ─────────────────────────────────────────────────────────
 
-export type DocumentType = 'contract' | 'blueprint' | 'specification' | 'report' | 'permit' | 'render' | 'other'
+export type DocumentType = 'contract' | 'blueprint' | 'specification' | 'report' | 'permit' | 'render' | 'as_built' | 'warranty' | 'manual' | 'other'
 
 export interface ProjectDocument {
   id: number

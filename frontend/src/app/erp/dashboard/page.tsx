@@ -7,12 +7,13 @@ import {
   Menu, AlertCircle, Loader2, AlertTriangle, CheckCircle2, ChevronRight, FolderKanban,
   DollarSign, Receipt, Wallet, Percent, CalendarClock, HelpCircle, FileDiff, Flag,
   ClipboardX, MessageSquare, FileCheck2, HardHat, Clock, PackageX, Target, Flame,
-  RefreshCw, TrendingUp,
+  RefreshCw, TrendingUp, Palette, ShieldCheck,
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import ERPSidebar from '@/components/erp/ERPSidebar'
 import ERPAvatar from '@/components/erp/ERPAvatar'
 import {
@@ -172,6 +173,9 @@ const ATTENTION_ICON: Record<DashboardAttentionItem['kind'], React.ElementType> 
   change_order: FileDiff,
   milestone: Flag,
   punch: ClipboardX,
+  receipt: Wallet,
+  selection: Palette,
+  warranty: ShieldCheck,
 }
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -205,6 +209,15 @@ export default function ERPDashboard() {
   }, [router])
 
   useEffect(() => { fetchData() }, [fetchData])
+
+  // Redirigido desde una sección no disponible para el rol (middleware)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('denied')) {
+      toast.error('Tu rol no tiene acceso a esa sección.')
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [])
 
   const initials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() || 'ST'
@@ -248,7 +261,7 @@ export default function ERPDashboard() {
   const atRisk   = health.filter((p) => p.health !== 'ok').length
   const pendingTotal =
     att.rfis_open + att.change_orders_pending + att.milestones_pending +
-    att.punch_overdue + att.submittals_pending + (att.expenses_pending ?? 0)
+    att.punch_overdue + att.submittals_pending + (att.expenses_pending ?? 0) + (att.receipts_pending ?? 0)
 
   const trend = (cf?.monthly_trend ?? []).map((m) => ({
     ...m,
@@ -261,9 +274,14 @@ export default function ERPDashboard() {
     { label: 'Hitos por aprobar',     value: att.milestones_pending,    warn: 0,                 Icon: Flag },
     { label: 'Punch vencidos',        value: att.punch_overdue,         warn: att.punch_overdue, Icon: ClipboardX },
     { label: 'Submittals',            value: att.submittals_pending,    warn: 0,                 Icon: FileCheck2 },
+    { label: 'Acabados por confirmar', value: att.selections_to_confirm ?? 0, warn: att.selections_overdue ?? 0, Icon: Palette },
+    { label: 'Garantías abiertas',     value: att.warranty_open ?? 0,         warn: 0,                          Icon: ShieldCheck },
     { label: 'Mensajes sin leer',     value: att.unread_messages,       warn: 0,                 Icon: MessageSquare, href: '/erp/mensajes' },
     ...(att.expenses_pending !== undefined
       ? [{ label: 'Gastos por aprobar', value: att.expenses_pending, warn: 0, Icon: Receipt, href: '/erp/finanzas' }]
+      : []),
+    ...(att.receipts_pending !== undefined
+      ? [{ label: 'Pagos por verificar', value: att.receipts_pending, warn: 0, Icon: Wallet }]
       : []),
   ]
 

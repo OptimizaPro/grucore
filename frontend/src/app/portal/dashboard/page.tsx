@@ -9,7 +9,7 @@ import {
   TrendingUp, ChevronRight, Download, Phone, Loader2, ZoomIn,
   ShieldCheck, ShieldAlert, AlertCircle, XCircle,
   Users, CloudSun, Package, ClipboardList, Hammer, Eye, EyeOff, Upload, Check, ChevronDown, FileEdit, Trash2, LayoutGrid, List,
-  Send, RotateCcw, DollarSign, ChevronLeft, CalendarClock,
+  Send, RotateCcw, DollarSign, ChevronLeft, CalendarClock, Wallet, Palette, CalendarRange, Home,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -19,6 +19,7 @@ import {
   getDocuments,
   getProjectQuotes, approveProjectQuote, requestChangesProjectQuote, rejectProjectQuote,
   getEvents, clientApproveEvent, clientRejectEvent,
+  getProjectStatement, type ProjectStatement, getSelections, getHandover, type HandoverStatus,
   type User, type ProjectList, type ProjectDetail, type ProgressUpdate,
   type PaymentMilestone, type MilestoneStatusValue,
   type ProjectMessage, type ChangeOrder, type ProjectDocument, type DocumentType,
@@ -26,10 +27,16 @@ import {
 } from '@/lib/api'
 import { getCompanySettings } from '@/lib/company-settings'
 import { toast } from 'sonner'
+import AccountStatementTab from '@/components/portal/AccountStatementTab'
+import SelectionsTab from '@/components/portal/SelectionsTab'
+import TimelineTab from '@/components/portal/TimelineTab'
+import HandoverTab from '@/components/portal/HandoverTab'
 
 // ─── Nav items ────────────────────────────────────────────────────────────────
 
-type TabId = 'dashboard' | 'progress' | 'photos' | 'milestones' | 'change_orders' | 'messages' | 'documents' | 'cotizacion' | 'reuniones'
+type TabId = 'dashboard' | 'cronograma' | 'progress' | 'photos' | 'milestones' | 'estado_cuenta' | 'acabados' | 'entrega' | 'change_orders' | 'messages' | 'documents' | 'cotizacion' | 'reuniones'
+
+const TAB_IDS: TabId[] = ['dashboard', 'cronograma', 'progress', 'photos', 'milestones', 'estado_cuenta', 'acabados', 'entrega', 'change_orders', 'messages', 'documents', 'cotizacion', 'reuniones']
 
 // ─── Helpers visuales ─────────────────────────────────────────────────────────
 
@@ -355,6 +362,8 @@ function SettingsModal({ user, onClose, onUpdate }: {
   // Preferencias
   const [lang, setLang]           = useState(user.preferred_language)
   const [currency, setCurrency]   = useState(user.preferred_currency)
+  const [emailNotif, setEmailNotif] = useState(user.email_notifications ?? true)
+  const [digest, setDigest]         = useState(user.weekly_digest ?? true)
   const [prefSaving, setPrefSaving] = useState(false)
   const [prefOk, setPrefOk]         = useState(false)
 
@@ -400,7 +409,10 @@ function SettingsModal({ user, onClose, onUpdate }: {
     e.preventDefault()
     setPrefSaving(true); setPrefOk(false)
     try {
-      const updated = await updateMe({ preferred_language: lang, preferred_currency: currency })
+      const updated = await updateMe({
+        preferred_language: lang, preferred_currency: currency,
+        email_notifications: emailNotif, weekly_digest: digest,
+      })
       onUpdate(updated)
       setPrefOk(true)
       setTimeout(() => setPrefOk(false), 2500)
@@ -543,6 +555,38 @@ function SettingsModal({ user, onClose, onUpdate }: {
                   <option value="GTQ">Quetzal (Q)</option>
                   <option value="USD">Dólar ($)</option>
                 </select>
+              </div>
+
+              <div className="pt-2 space-y-3">
+                <p className={labelCls}>Avisos por correo</p>
+                {[
+                  { checked: emailNotif, set: setEmailNotif, title: 'Avisos importantes',
+                    desc: 'Firmas pendientes, facturas, pagos confirmados y mensajes del equipo.' },
+                  { checked: digest, set: setDigest, title: 'Resumen semanal',
+                    desc: 'Cada lunes: avance, fotos de la semana y próximos pagos.' },
+                ].map(({ checked, set, title, desc }) => (
+                  <label key={title} className="flex items-start gap-3 cursor-pointer select-none">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      onClick={() => set(!checked)}
+                      className={cn(
+                        'mt-0.5 w-9 h-5 rounded-full relative transition-colors flex-shrink-0',
+                        checked ? 'bg-[#FF6B35]' : 'bg-[#27384A]',
+                      )}
+                    >
+                      <span className={cn(
+                        'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all',
+                        checked ? 'left-[18px]' : 'left-0.5',
+                      )} />
+                    </button>
+                    <span>
+                      <span className="block text-sm text-[#F0EDE8]">{title}</span>
+                      <span className="block text-[11px] text-[#8A95A5]">{desc}</span>
+                    </span>
+                  </label>
+                ))}
               </div>
 
               <button
@@ -901,6 +945,9 @@ export default function PortalDashboard() {
   const [meetingNotes, setMeetingNotes]       = useState<Record<number, string>>({})
   const [meetingActionId, setMeetingActionId] = useState<number | null>(null)
 
+  const [statement, setStatement]           = useState<ProjectStatement | null>(null)
+  const [openSelections, setOpenSelections] = useState(0)
+  const [handoverStatus, setHandoverStatus] = useState<HandoverStatus | null>(null)
   const [settingsOpen, setSettingsOpen]     = useState(false)
   const [brandLogoUrl, setBrandLogoUrl]     = useState<string | null>(null)
   const [brandName,    setBrandName]        = useState('Grucore')
@@ -957,7 +1004,11 @@ export default function PortalDashboard() {
         setUser(me)
         const list    = await getMyProjects()
         setProjectList(list.results)
-        const first   = list.results[0]
+        // Enlaces desde emails: /portal/dashboard?project=12&tab=milestones
+        const params    = new URLSearchParams(window.location.search)
+        const wantedId  = Number(params.get('project'))
+        const wantedTab = params.get('tab') as TabId | null
+        const first   = list.results.find((p) => p.id === wantedId) ?? list.results[0]
         if (!first) { setLoading(false); return }
         const [detail, prog] = await Promise.all([
           getProject(first.id),
@@ -965,6 +1016,10 @@ export default function PortalDashboard() {
         ])
         setProject(detail)
         setProgress(prog.results)
+        if (wantedTab && TAB_IDS.includes(wantedTab)) setActiveTab(wantedTab)
+        if (params.has('tab') || params.has('project')) {
+          window.history.replaceState(null, '', window.location.pathname)
+        }
       } catch (e: any) {
         if (e.message === 'Sesión expirada') return
         setError(e.message ?? 'Error al cargar datos')
@@ -998,6 +1053,34 @@ export default function PortalDashboard() {
       setProjectSwitching(false)
     }
   }, [project?.id])
+
+  // ── Estado de cuenta (resumen para tarjetas y alertas) ─────────────────────
+  useEffect(() => {
+    if (!project?.id) return
+    let cancelled = false
+    setStatement(null)
+    getProjectStatement(project.id)
+      .then((st) => { if (!cancelled) setStatement(st) })
+      .catch(() => { /* la pestaña muestra su propio error */ })
+    return () => { cancelled = true }
+  }, [project?.id, activeTab === 'estado_cuenta'])
+
+  // ── Acabados pendientes de elegir (badge del sidebar) ─────────────────────
+  const refreshSelections = useCallback(() => {
+    if (!project?.id) return
+    getSelections(project.id)
+      .then((xs) => setOpenSelections(xs.filter((x) => x.status === 'open').length))
+      .catch(() => setOpenSelections(0))
+  }, [project?.id])
+  useEffect(() => { refreshSelections() }, [refreshSelections])
+
+  // ── Estado de la entrega (aviso "Firmar" en el sidebar) ────────────────────
+  useEffect(() => {
+    if (!project?.id) return
+    getHandover(project.id)
+      .then((h) => setHandoverStatus(h.handover?.status ?? null))
+      .catch(() => setHandoverStatus(null))
+  }, [project?.id, activeTab === 'entrega'])
 
   // ── Mensajes: carga y polling ─────────────────────────────────────────────
   const loadMessages = useCallback(async () => {
@@ -1362,6 +1445,25 @@ export default function PortalDashboard() {
               </div>
             )}
 
+            {/* Cronograma */}
+            <button
+              data-tour="portal-cronograma"
+              onClick={() => { setActiveTab('cronograma'); setSidebarOpen(false) }}
+              title={sidebarCollapsed ? 'Cronograma' : undefined}
+              className={cn(
+                'w-full flex items-center rounded-lg text-sm transition-colors text-left',
+                sidebarCollapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5',
+                activeTab === 'cronograma' ? 'bg-[#FF6B35]/10 text-[#FF6B35]' : 'text-[#8A95A5] hover:text-[#F0EDE8] hover:bg-[#1F2D3A]',
+              )}
+            >
+              <CalendarRange size={16} />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="flex-1">Cronograma</span>
+                </>
+              )}
+            </button>
+
             {/* Hitos y pagos */}
             <button
               data-tour="portal-hitos"
@@ -1386,6 +1488,79 @@ export default function PortalDashboard() {
                     <span className="w-4 h-4 rounded-full bg-[#FF6B35] text-[#1A2530] text-[10px] font-bold flex items-center justify-center flex-shrink-0">
                       {pendingApprovals.length}
                     </span>
+                  )}
+                </>
+              )}
+            </button>
+
+            {/* Estado de cuenta */}
+            <button
+              data-tour="portal-estado-cuenta"
+              onClick={() => { setActiveTab('estado_cuenta'); setSidebarOpen(false) }}
+              title={sidebarCollapsed ? 'Estado de cuenta' : undefined}
+              className={cn(
+                'w-full flex items-center rounded-lg text-sm transition-colors text-left',
+                sidebarCollapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5',
+                activeTab === 'estado_cuenta' ? 'bg-[#FF6B35]/10 text-[#FF6B35]' : 'text-[#8A95A5] hover:text-[#F0EDE8] hover:bg-[#1F2D3A]',
+              )}
+            >
+              <Wallet size={16} />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="flex-1">Estado de cuenta</span>
+                  {statement && statement.totals.overdue > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-red-400 flex-shrink-0" title="Tienes saldo vencido" />
+                  )}
+                </>
+              )}
+            </button>
+
+            {/* Acabados */}
+            <button
+              data-tour="portal-acabados"
+              onClick={() => { setActiveTab('acabados'); setSidebarOpen(false) }}
+              title={sidebarCollapsed ? 'Acabados' : undefined}
+              className={cn(
+                'w-full flex items-center rounded-lg text-sm transition-colors text-left',
+                sidebarCollapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5',
+                activeTab === 'acabados' ? 'bg-[#FF6B35]/10 text-[#FF6B35]' : 'text-[#8A95A5] hover:text-[#F0EDE8] hover:bg-[#1F2D3A]',
+              )}
+            >
+              <span className="relative">
+                <Palette size={16} />
+                {sidebarCollapsed && openSelections > 0 && (
+                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#FF6B35] border border-[#1A2530]" />
+                )}
+              </span>
+              {!sidebarCollapsed && (
+                <>
+                  <span className="flex-1">Acabados</span>
+                  {openSelections > 0 && (
+                    <span className="w-4 h-4 rounded-full bg-[#FF6B35] text-[#1A2530] text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                      {openSelections}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+
+            {/* Entrega y garantía */}
+            <button
+              data-tour="portal-entrega"
+              onClick={() => { setActiveTab('entrega'); setSidebarOpen(false) }}
+              title={sidebarCollapsed ? 'Entrega y garantía' : undefined}
+              className={cn(
+                'w-full flex items-center rounded-lg text-sm transition-colors text-left',
+                sidebarCollapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5',
+                activeTab === 'entrega' ? 'bg-[#FF6B35]/10 text-[#FF6B35]' : 'text-[#8A95A5] hover:text-[#F0EDE8] hover:bg-[#1F2D3A]',
+              )}
+            >
+              <Home size={16} />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="flex-1">Entrega y garantía</span>
+                  {handoverStatus === 'pending_signature' && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#FF6B35] text-[#1A2530] font-bold flex-shrink-0">Firmar</span>
                   )}
                 </>
               )}
@@ -1544,7 +1719,7 @@ export default function PortalDashboard() {
               <Menu size={20} />
             </button>
             <p className="flex-1 text-sm font-medium text-[#F0EDE8]" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              {({ dashboard: 'Resumen', progress: 'Bitácora', photos: 'Fotos', milestones: 'Hitos y pagos', change_orders: 'Órdenes de cambio', messages: 'Mensajes', documents: 'Documentos', cotizacion: 'Cotización', reuniones: 'Reuniones' } as Record<TabId, string>)[activeTab]}
+              {({ dashboard: 'Resumen', progress: 'Bitácora', photos: 'Fotos', milestones: 'Hitos y pagos', estado_cuenta: 'Estado de cuenta', acabados: 'Acabados', cronograma: 'Cronograma', entrega: 'Entrega y garantía', change_orders: 'Órdenes de cambio', messages: 'Mensajes', documents: 'Documentos', cotizacion: 'Cotización', reuniones: 'Reuniones' } as Record<TabId, string>)[activeTab]}
             </p>
             {(pendingApprovals.length + pendingCOs.length > 0) && (
               <button
@@ -1581,8 +1756,20 @@ export default function PortalDashboard() {
                       {[
                         { label: 'Avance global',  value: `${project.progress_percentage}%`, sub: 'del proyecto',           color: '#FF6B35', Icon: TrendingUp },
                         { label: 'Inicio de obra', value: fmtDate(project.start_date),       sub: 'fecha de inicio',         color: '#4A9E6B', Icon: Calendar },
-                        { label: 'Entrega est.',   value: fmtDate(project.estimated_end),    sub: 'fecha estimada',          color: '#8A95A5', Icon: Clock },
-                        { label: 'Presupuesto',    value: fmtGtq(project.total_budget_gtq), sub: project.city,             color: '#8A95A5', Icon: MapPin },
+                        { label: 'Entrega est.',   value: fmtDate(project.adjusted_end ?? project.estimated_end),
+                          sub: project.adjusted_end && project.adjusted_end !== project.estimated_end ? 'incluye órdenes de cambio' : 'fecha estimada',
+                          color: '#8A95A5', Icon: Clock },
+                        statement
+                          ? {
+                              label: 'Contrato vigente',
+                              value: fmtGtq(statement.contract.current),
+                              sub: statement.totals.balance > 0
+                                ? `Saldo pendiente ${fmtGtq(statement.totals.balance)}`
+                                : 'Sin saldo pendiente',
+                              color: statement.totals.overdue > 0 ? '#F87171' : '#8A95A5',
+                              Icon: Wallet,
+                            }
+                          : { label: 'Presupuesto',    value: fmtGtq(project.total_budget_gtq), sub: project.city,             color: '#8A95A5', Icon: MapPin },
                       ].map(({ label, value, sub, color, Icon }) => (
                         <div key={label} className="p-5 rounded-xl bg-[#1F2D3A] border border-[#27384A]">
                           <div className="flex items-start justify-between mb-3">
@@ -2191,7 +2378,7 @@ export default function PortalDashboard() {
                     {/* Resumen financiero */}
                     {(() => {
                       const ms        = project.milestones
-                      const total     = Number(project.total_budget_gtq)
+                      const total     = statement ? statement.contract.current : Number(project.total_budget_gtq)
                       const paid      = ms.filter((m) => m.status === 'paid').reduce((s, m) => s + Number(m.amount_gtq), 0)
                       const approved  = ms.filter((m) => m.status === 'approved').reduce((s, m) => s + Number(m.amount_gtq), 0)
                       const pending   = total - paid - approved
@@ -2535,6 +2722,22 @@ export default function PortalDashboard() {
                 )}
 
                 {/* ── TAB: Órdenes de cambio ───────────────── */}
+                {activeTab === 'estado_cuenta' && project && (
+                  <AccountStatementTab projectId={project.id} />
+                )}
+
+                {activeTab === 'cronograma' && project && (
+                  <TimelineTab projectId={project.id} onGoTo={(t) => setActiveTab(t)} />
+                )}
+
+                {activeTab === 'entrega' && project && (
+                  <HandoverTab projectId={project.id} clientName={user?.full_name} />
+                )}
+
+                {activeTab === 'acabados' && project && (
+                  <SelectionsTab projectId={project.id} onChanged={refreshSelections} />
+                )}
+
                 {activeTab === 'change_orders' && (
                   <div className="space-y-5 max-w-6xl">
 
@@ -2734,15 +2937,20 @@ export default function PortalDashboard() {
                     { value: 'report',        label: 'Reportes',       Icon: FileText },
                     { value: 'permit',        label: 'Permisos',       Icon: FileText },
                     { value: 'render',        label: 'Diseños',        Icon: FileText },
+                    { value: 'as_built',      label: 'Planos finales', Icon: FileText },
+                    { value: 'warranty',      label: 'Garantías',      Icon: FileText },
+                    { value: 'manual',        label: 'Manuales',       Icon: FileText },
                     { value: 'other',         label: 'Otros',          Icon: FileText },
                   ]
                   const TYPE_LABELS: Record<DocumentType, string> = {
                     contract: 'Contrato', blueprint: 'Plano', specification: 'Especificación',
-                    report: 'Reporte', permit: 'Permiso', render: 'Diseño', other: 'Otro',
+                    report: 'Reporte', permit: 'Permiso', render: 'Diseño',
+                    as_built: 'Plano final', warranty: 'Garantía', manual: 'Manual', other: 'Otro',
                   }
                   const TYPE_COLORS: Record<DocumentType, string> = {
                     contract: '#FF6B35', blueprint: '#6B8CFF', specification: '#4A9E6B',
-                    report: '#F59E0B', permit: '#EC4899', render: '#FF6B35', other: '#8A95A5',
+                    report: '#F59E0B', permit: '#EC4899', render: '#FF6B35',
+                    as_built: '#06B6D4', warranty: '#4A9E6B', manual: '#A78BFA', other: '#8A95A5',
                   }
                   const filtered = docsFilter === 'all' ? documents : documents.filter(d => d.document_type === docsFilter)
 
@@ -3097,7 +3305,7 @@ export default function PortalDashboard() {
                               <div className="flex justify-between items-center border-t border-[#27384A] pt-2 mt-2">
                                 <span className="text-xs font-semibold text-[#8A95A5]">Total</span>
                                 <span className="text-sm font-bold text-[#F0EDE8]">
-                                  {quote.currency} {Number(quote.total).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
+                                  Q {Number(quote.total_amount).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
                                 </span>
                               </div>
                             </div>

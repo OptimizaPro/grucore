@@ -37,6 +37,9 @@ const DOC_TYPES: { value: DocumentType; label: string }[] = [
   { value: 'report',        label: 'Reporte' },
   { value: 'permit',        label: 'Permiso' },
   { value: 'render',        label: 'Render / Diseño' },
+  { value: 'as_built',      label: 'Planos finales (as-built)' },
+  { value: 'warranty',      label: 'Garantía' },
+  { value: 'manual',        label: 'Manual de uso' },
   { value: 'other',         label: 'Otro' },
 ]
 
@@ -47,6 +50,9 @@ const DOC_TYPE_COLORS: Record<DocumentType, string> = {
   report:        '#F59E0B',
   permit:        '#8B5CF6',
   render:        '#FF6B35',
+  as_built:      '#06B6D4',
+  warranty:      '#4A9E6B',
+  manual:        '#A78BFA',
   other:         '#8A95A5',
 }
 
