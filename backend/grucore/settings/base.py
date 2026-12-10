@@ -558,6 +558,8 @@ UNFOLD = {
 
 # ─── Frontend / revalidation ─────────────────────────────────────────────────
 FRONTEND_URL       = env('FRONTEND_URL',       default='http://localhost:3000')
+# URL pública del backend: completa las URLs relativas del storage local (en S3/Supabase ya son absolutas)
+BACKEND_PUBLIC_URL = env('BACKEND_PUBLIC_URL', default='http://localhost:8000')
 REVALIDATE_SECRET  = env('REVALIDATE_SECRET',  default='')
 
 # ─── Auth redirects ──────────────────────────────────────────────────────────
