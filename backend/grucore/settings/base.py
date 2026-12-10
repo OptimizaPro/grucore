@@ -64,6 +64,7 @@ LOCAL_APPS = [
     'apps.scheduling',
     'apps.selections',
     'apps.handover',
+    'apps.contracts',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -392,6 +393,8 @@ UNFOLD = {
                     {"title": _("Cotizaciones"),        "icon": "request_quote",   "link": reverse_lazy("admin:projects_quote_changelist"),                            "permission": "grucore.config.sidebar_permissions.perm_quotes"},
                     {"title": _("Plantillas de cot."),  "icon": "description",     "link": reverse_lazy("admin:projects_quotetemplate_changelist"),                    "permission": "grucore.config.sidebar_permissions.perm_quote_templates"},
                     {"title": _("Presupuestos"),        "icon": "calculate",       "link": reverse_lazy("admin:projects_projectbudget_changelist"),                    "permission": "grucore.config.sidebar_permissions.perm_budgets"},
+                    {"title": _("Contratos"),           "icon": "contract",        "link": reverse_lazy("admin:contracts_contract_changelist"),                        "permission": "grucore.config.sidebar_permissions.perm_contracts"},
+                    {"title": _("Plantillas de contrato"), "icon": "edit_document", "link": reverse_lazy("admin:contracts_contracttemplate_changelist"),             "permission": "grucore.config.sidebar_permissions.perm_contract_templates"},
                 ],
             },
 

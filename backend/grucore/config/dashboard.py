@@ -16,6 +16,8 @@ QUICK_ACCESS_GROUPS = [
             {"model": "projects.Quote",             "label": "Cotizaciones",        "description": "Presupuestos y propuestas",    "icon": "request_quote",       "key": "projects_quote"},
             {"model": "projects.QuoteTemplate",     "label": "Plantillas",          "description": "Plantillas de cotización",     "icon": "description",         "key": "projects_quotetemplate"},
             {"model": "projects.ProjectBudget",     "label": "Presupuestos",        "description": "Presupuestos aprobados",       "icon": "calculate",           "key": "projects_projectbudget"},
+            {"model": "contracts.Contract",         "label": "Contratos",           "description": "Contratos de obra y firmas",   "icon": "contract",            "key": "contracts_contract"},
+            {"model": "contracts.ContractTemplate", "label": "Plantillas contrato", "description": "Texto y revisión legal",       "icon": "edit_document",       "key": "contracts_contracttemplate"},
         ],
     },
 

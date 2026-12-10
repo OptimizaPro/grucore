@@ -15,6 +15,8 @@ def perm_clients(request):        return _has_any(request, 'projects.view_client
 def perm_quotes(request):         return _has_any(request, 'projects.view_quote')
 def perm_quote_templates(request):return _has_any(request, 'projects.view_quotetemplate')
 def perm_budgets(request):        return _has_any(request, 'projects.view_projectbudget')
+def perm_contracts(request):      return _has_any(request, 'contracts.view_contract')
+def perm_contract_templates(request): return _has_any(request, 'contracts.view_contracttemplate')
 
 # ── Ejecución de obra ─────────────────────────────────────────────────────────
 def perm_phases(request):         return _has_any(request, 'projects.view_phase')
