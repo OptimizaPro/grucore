@@ -80,6 +80,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     # Portal de cliente: denegar por defecto todo lo que no sea del portal
     'apps.core.client_portal_guard.ClientPortalGuardMiddleware',
+    # Admin de Django: desactivable y limitable por IP (ADMIN_ENABLED / ADMIN_ALLOWED_IPS)
+    'apps.core.admin_security.AdminGateMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -227,6 +229,9 @@ REST_FRAMEWORK = {
 
 # ─── API Docs (drf-spectacular) ───────────────────────────────────────────────
 SPECTACULAR_SETTINGS = {
+    # La documentación del API solo para superusuarios con sesión en el admin
+    'SERVE_PERMISSIONS': ['apps.core.admin_security.IsSuperUser'],
+    'SERVE_AUTHENTICATION': ['rest_framework.authentication.SessionAuthentication'],
     'TITLE': 'Grucore ERP API',
     'DESCRIPTION': (
         'API REST de Grucore ERP — gestión de proyectos de construcción, '
@@ -563,6 +568,11 @@ UNFOLD = {
 FRONTEND_URL       = env('FRONTEND_URL',       default='http://localhost:3000')
 # URL pública del backend: completa las URLs relativas del storage local (en S3/Supabase ya son absolutas)
 BACKEND_PUBLIC_URL = env('BACKEND_PUBLIC_URL', default='http://localhost:8000')
+
+# ─── Admin de Django (herramienta técnica; el uso diario es en el ERP) ────────
+ADMIN_ENABLED      = env.bool('ADMIN_ENABLED', default=True)
+ADMIN_ALLOWED_IPS  = [ip.strip() for ip in env('ADMIN_ALLOWED_IPS', default='').split(',') if ip.strip()]
+ADMIN_STAFF_GROUPS = [g.strip() for g in env('ADMIN_STAFF_GROUPS', default='CMS Manager').split(',') if g.strip()]
 REVALIDATE_SECRET  = env('REVALIDATE_SECRET',  default='')
 
 # ─── Auth redirects ──────────────────────────────────────────────────────────

@@ -56,7 +56,7 @@ def build_demo_pdf(title: str, doc_type: str, project_name: str, description: st
     banner = Table([[Paragraph(
         '<b>DOCUMENTO DE DEMOSTRACIÓN</b> — Este archivo se generó automáticamente para mostrar '
         'cómo se ven los documentos en el portal. Sustitúyelo por el documento real desde el ERP '
-        '(Documentos → editar → URL del archivo).', note)]], colWidths=[17 * cm])
+        '(Documentos → reemplazar archivo).', note)]], colWidths=[17 * cm])
     banner.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#FFF4EF')),
         ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#FFD3C0')),

@@ -8,3 +8,8 @@ class CoreConfig(AppConfig):
 
     def ready(self):
         import apps.core.signals  # noqa: F401
+
+        # Admin de Django: solo superusuarios (+ grupos permitidos). Ver apps/core/admin_security.py
+        from django.contrib import admin
+        from .admin_security import admin_has_permission
+        admin.site.has_permission = admin_has_permission

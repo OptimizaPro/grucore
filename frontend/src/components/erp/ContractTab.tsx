@@ -40,10 +40,10 @@ const FIELD_LABELS: Record<string, string> = {
   'proyecto.departamento': 'Departamento de la obra', 'contrato.inicio': 'Fecha de inicio',
   'contrato.fin': 'Fecha de fin', 'contrato.plazo_dias': 'Plazo (inicio y fin)',
 }
-const fieldHint = (f: string) =>
-  f.startsWith('empresa.') ? 'Admin → Configuración de empresa → Datos legales'
-  : f.startsWith('cliente.') ? 'ERP → Clientes'
-  : f.startsWith('proyecto.') ? 'Editar proyecto' : 'Formulario "Generar contrato"'
+const fieldHint = (f: string): { text: string; href?: string } =>
+  f.startsWith('empresa.') ? { text: 'Configuración de empresa → Datos legales', href: '/erp/configuracion' }
+  : f.startsWith('cliente.') ? { text: 'Clientes', href: '/erp/clients' }
+  : f.startsWith('proyecto.') ? { text: 'Editar proyecto' } : { text: 'Formulario "Generar contrato"' }
 
 function GenerateModal({ projectId, terms, hasSigned, onClose, onDone }: {
   projectId: number; terms: ContractTerms; hasSigned: boolean; onClose: () => void; onDone: () => void
@@ -153,7 +153,8 @@ export default function ContractTab({ projectId }: { projectId: number }) {
             <strong>Plantilla pendiente de revisión legal.</strong>{' '}
             <span className="text-[#8A95A5]">
               Los contratos llevan la marca "BORRADOR — PENDIENTE DE REVISIÓN LEGAL". Cuando tu abogado revise el texto,
-              márcala como aprobada en Admin → Plantillas de contrato.
+              márcala como aprobada en{' '}
+              <a href="/erp/configuracion?tab=contrato" className="underline hover:text-[#FF6B35]">Configuración de empresa → Plantilla de contrato</a>.
             </span>
           </p>
         </div>
@@ -212,7 +213,11 @@ export default function ContractTab({ projectId }: { projectId: number }) {
                 <p className="flex items-center gap-2 text-xs font-semibold text-red-300 mb-2"><AlertTriangle size={13} /> Faltan datos para poder enviarlo</p>
                 <ul className="space-y-1">
                   {current.missing_fields.map((f) => (
-                    <li key={f} className="text-[11px] text-[#F0EDE8]">• {FIELD_LABELS[f] ?? f} <span className="text-[#8A95A5]">— {fieldHint(f)}</span></li>
+                    <li key={f} className="text-[11px] text-[#F0EDE8]">• {FIELD_LABELS[f] ?? f}{' '}
+                      <span className="text-[#8A95A5]">— {fieldHint(f).href
+                        ? <a href={fieldHint(f).href} className="underline hover:text-[#FF6B35]">{fieldHint(f).text}</a>
+                        : fieldHint(f).text}</span>
+                    </li>
                   ))}
                 </ul>
                 <p className="text-[10px] text-[#8A95A5] mt-2">Después de completarlos, genera una nueva versión.</p>

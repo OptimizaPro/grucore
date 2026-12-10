@@ -118,6 +118,7 @@ _rx = lambda *xs: [re.compile(x) for x in xs]  # noqa: E731
 FINANCE = _rx(
     r'^/api/ledger/',
     r'^/api/projects/\d+/(invoices|statement|payment-receipts|contracts)(/|$)',
+    r'^/api/contracts/',
     r'^/api/purchasing/(invoices|payments)(/|$)',
     r'^/api/subcontractors/retentions(/|$)',
 )

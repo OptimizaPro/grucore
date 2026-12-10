@@ -8,7 +8,7 @@ from rest_framework import status
 from django.db import connection
 
 from .models import CompanySettings
-from .serializers import CompanySettingsSerializer
+from .serializers import CompanyLegalSerializer, CompanySettingsSerializer
 
 BRAND_ROLES = ('admin', 'project_manager')
 
@@ -58,6 +58,29 @@ class CompanySettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class CompanyLegalView(APIView):
+    """
+    GET / PATCH /api/settings/company/legal/ — datos legales y bancarios.
+    Solo administradores (rol admin o superusuario). Privado: no se expone en el endpoint público.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def _check(self, user):
+        if not (user.is_superuser or user.role == 'admin'):
+            raise PermissionDenied('Solo un administrador puede ver o modificar los datos legales y bancarios.')
+
+    def get(self, request):
+        self._check(request.user)
+        return Response(CompanyLegalSerializer(CompanySettings.get()).data)
+
+    def patch(self, request):
+        self._check(request.user)
+        ser = CompanyLegalSerializer(CompanySettings.get(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
 
 
 @api_view(['POST'])
