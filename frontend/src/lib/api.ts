@@ -954,6 +954,77 @@ export function submitReferral(
   return apiFetch(`${hBase(projectId)}/referrals/`, { method: 'POST', body: JSON.stringify(data) })
 }
 
+// ─── Contratos ────────────────────────────────────────────────────────────────
+
+export type ContractStatus = 'draft' | 'sent' | 'signed' | 'superseded' | 'cancelled'
+
+export interface Contract {
+  id: number
+  project: number
+  number: string
+  version: number
+  status: ContractStatus
+  status_display: string
+  legal_draft: boolean
+  amount: string
+  pdf_url: string | null
+  missing_fields: string[]
+  requires_legalization: boolean
+  legalization_notes: string
+  sent_at: string | null
+  company_signed_by_name: string | null
+  company_signed_at: string | null
+  client_signer_name: string
+  client_signed_at: string | null
+  sent_pdf_sha256: string
+  created_by_name: string | null
+  created_at: string
+}
+
+export interface ContractTerms {
+  amount: string
+  amount_source?: string
+  quote_number: string
+  start_date: string
+  end_date: string
+  warranty_months: number
+  additional_terms: string
+}
+
+export interface ContractList {
+  results: Contract[]
+  template: { name: string; legal_status: 'pending' | 'approved'; legal_status_display: string }
+  suggested_terms?: ContractTerms
+}
+
+const cBase = (projectId: number) => `/api/projects/${projectId}/contracts/`
+
+export function getContracts(projectId: number): Promise<ContractList> {
+  return apiFetch<ContractList>(cBase(projectId))
+}
+
+export function generateContract(
+  projectId: number, terms: Partial<ContractTerms> & { replace_signed?: boolean },
+): Promise<Contract> {
+  return apiFetch<Contract>(cBase(projectId), { method: 'POST', body: JSON.stringify(terms) })
+}
+
+export function contractAction(projectId: number, id: number, action: 'send' | 'cancel'): Promise<Contract> {
+  return apiFetch<Contract>(`${cBase(projectId)}${id}/${action}/`, { method: 'POST' })
+}
+
+export function updateContract(
+  projectId: number, id: number, data: Partial<Pick<Contract, 'requires_legalization' | 'legalization_notes'>>,
+): Promise<Contract> {
+  return apiFetch<Contract>(`${cBase(projectId)}${id}/`, { method: 'PATCH', body: JSON.stringify(data) })
+}
+
+export function signContract(projectId: number, id: number, signerName: string): Promise<Contract> {
+  return apiFetch<Contract>(`${cBase(projectId)}${id}/sign/`, {
+    method: 'POST', body: JSON.stringify({ signer_name: signerName, accept: true }),
+  })
+}
+
 export function getDashboardSummary(): Promise<DashboardSummary> {
   return apiFetch<DashboardSummary>(`/api/dashboard/summary/`)
 }

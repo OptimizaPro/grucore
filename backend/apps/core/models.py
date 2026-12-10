@@ -102,6 +102,14 @@ class CompanySettings(models.Model):
     linkedin    = models.URLField(blank=True, verbose_name='LinkedIn URL')
     facebook    = models.URLField(blank=True, verbose_name='Facebook URL')
 
+    # Datos legales (contratos)
+    legal_name           = models.CharField(max_length=250, blank=True, verbose_name='Razón social')
+    tax_id               = models.CharField(max_length=30,  blank=True, verbose_name='NIT')
+    legal_address        = models.CharField(max_length=300, blank=True, verbose_name='Domicilio fiscal')
+    legal_rep_name       = models.CharField(max_length=200, blank=True, verbose_name='Representante legal')
+    legal_rep_title      = models.CharField(max_length=120, blank=True, verbose_name='Cargo del representante',
+                                            help_text='Ej: Gerente General y Representante Legal')
+
     # Datos para pagos (se muestran al cliente en su estado de cuenta)
     bank_name            = models.CharField(max_length=120, blank=True, verbose_name='Banco')
     bank_account_name    = models.CharField(max_length=200, blank=True, verbose_name='Nombre de la cuenta')

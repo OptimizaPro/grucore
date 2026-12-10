@@ -46,6 +46,8 @@ CLIENT_PORTAL_ROUTES = [
     ({'GET'},          rf'^/api/projects/{_P}/selections/$'),
     ({'POST'},         rf'^/api/projects/{_P}/selections/\d+/choose/$'),
     ({'GET'},          rf'^/api/projects/{_P}/timeline/$'),
+    ({'GET'},          rf'^/api/projects/{_P}/contracts/$'),
+    ({'POST'},         rf'^/api/projects/{_P}/contracts/\d+/sign/$'),
     ({'GET'},          rf'^/api/projects/{_P}/handover/$'),
     ({'GET'},          rf'^/api/projects/{_P}/handover/pdf/$'),
     ({'POST'},         rf'^/api/projects/{_P}/handover/(sign|punch)/$'),
@@ -115,7 +117,7 @@ _rx = lambda *xs: [re.compile(x) for x in xs]  # noqa: E731
 
 FINANCE = _rx(
     r'^/api/ledger/',
-    r'^/api/projects/\d+/(invoices|statement|payment-receipts)(/|$)',
+    r'^/api/projects/\d+/(invoices|statement|payment-receipts|contracts)(/|$)',
     r'^/api/purchasing/(invoices|payments)(/|$)',
     r'^/api/subcontractors/retentions(/|$)',
 )

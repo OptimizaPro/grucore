@@ -11,7 +11,7 @@ import {
   MessageSquare, DollarSign, FileQuestion, ArrowUpDown, RotateCcw, Send, Check,
   BarChart3, PieChart, LayoutGrid, List,
   FileEdit, Trash2, Phone, Mail, Info, FileText, ChevronDown,
-  Palette, KeyRound,
+  Palette, KeyRound, FileSignature,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -25,6 +25,7 @@ import QuoteTab from '@/components/erp/QuoteTab'
 import PaymentReceiptsPanel from '@/components/erp/PaymentReceiptsPanel'
 import SelectionsTab from '@/components/erp/SelectionsTab'
 import HandoverTab from '@/components/erp/HandoverTab'
+import ContractTab from '@/components/erp/ContractTab'
 import {
   getMe, getProject, getProjectProgress, updateProject,
   createProgressUpdate, createMilestone, uploadMilestoneEvidence,
@@ -580,6 +581,8 @@ const NAV = [
   { id: 'progress',      label: 'Bitácora',          Icon: ClipboardList, tooltip: undefined },
   { id: 'tasks',         label: 'Tareas',            Icon: CheckCircle2,  tooltip: undefined },
   // ── Secundarias (en menú "Más") ───────────────────────────────────────────
+  { id: 'contract',      label: 'Contrato',           Icon: FileSignature,
+    tooltip: 'Genera el contrato de obra con los datos del proyecto y envíalo al cliente para que lo firme en su portal.' },
   { id: 'change_orders', label: 'Órdenes de cambio', Icon: ArrowUpDown,   tooltip: undefined },
   { id: 'selections',    label: 'Acabados',           Icon: Palette,
     tooltip: 'Decisiones de acabados (pisos, grifería, colores…) que el cliente elige desde su portal.' },
@@ -3871,6 +3874,12 @@ export default function ERPProjectDetail() {
 
           {/* ── TAB: Cotización ─────────────────────────────────────────────── */}
           {activeTab === 'handover' && project && <HandoverTab projectId={project.id} />}
+
+          {activeTab === 'contract' && project && (
+            me?.role === 'admin' || me?.role === 'project_manager'
+              ? <ContractTab projectId={project.id} />
+              : <p className="text-sm text-[#8A95A5] py-10 text-center">Los contratos los gestiona administración o dirección de proyectos.</p>
+          )}
 
           {activeTab === 'selections' && project && (
             <SelectionsTab

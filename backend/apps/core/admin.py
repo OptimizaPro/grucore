@@ -18,6 +18,9 @@ class CompanySettingsAdmin(ModelAdmin):
         ('Redes sociales', {
             'fields': ('whatsapp', 'instagram', 'linkedin', 'facebook'),
         }),
+        ('Datos legales (contratos)', {
+            'fields': (('legal_name', 'tax_id'), 'legal_address', ('legal_rep_name', 'legal_rep_title')),
+        }),
         ('Datos para pagos (portal de cliente)', {
             'fields': (('bank_name', 'bank_account_type'), ('bank_account_name', 'bank_account_number'), 'payment_instructions'),
         }),

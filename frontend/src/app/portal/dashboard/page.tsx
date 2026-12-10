@@ -9,7 +9,7 @@ import {
   TrendingUp, ChevronRight, Download, Phone, Loader2, ZoomIn,
   ShieldCheck, ShieldAlert, AlertCircle, XCircle,
   Users, CloudSun, Package, ClipboardList, Hammer, Eye, EyeOff, Upload, Check, ChevronDown, FileEdit, Trash2, LayoutGrid, List,
-  Send, RotateCcw, DollarSign, ChevronLeft, CalendarClock, Wallet, Palette, CalendarRange, Home,
+  Send, RotateCcw, DollarSign, ChevronLeft, CalendarClock, Wallet, Palette, CalendarRange, Home, FileSignature,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -19,7 +19,7 @@ import {
   getDocuments,
   getProjectQuotes, approveProjectQuote, requestChangesProjectQuote, rejectProjectQuote,
   getEvents, clientApproveEvent, clientRejectEvent,
-  getProjectStatement, type ProjectStatement, getSelections, getHandover, type HandoverStatus,
+  getProjectStatement, type ProjectStatement, getSelections, getHandover, type HandoverStatus, getContracts,
   type User, type ProjectList, type ProjectDetail, type ProgressUpdate,
   type PaymentMilestone, type MilestoneStatusValue,
   type ProjectMessage, type ChangeOrder, type ProjectDocument, type DocumentType,
@@ -31,12 +31,13 @@ import AccountStatementTab from '@/components/portal/AccountStatementTab'
 import SelectionsTab from '@/components/portal/SelectionsTab'
 import TimelineTab from '@/components/portal/TimelineTab'
 import HandoverTab from '@/components/portal/HandoverTab'
+import ContractTab from '@/components/portal/ContractTab'
 
 // ─── Nav items ────────────────────────────────────────────────────────────────
 
-type TabId = 'dashboard' | 'cronograma' | 'progress' | 'photos' | 'milestones' | 'estado_cuenta' | 'acabados' | 'entrega' | 'change_orders' | 'messages' | 'documents' | 'cotizacion' | 'reuniones'
+type TabId = 'dashboard' | 'contrato' | 'cronograma' | 'progress' | 'photos' | 'milestones' | 'estado_cuenta' | 'acabados' | 'entrega' | 'change_orders' | 'messages' | 'documents' | 'cotizacion' | 'reuniones'
 
-const TAB_IDS: TabId[] = ['dashboard', 'cronograma', 'progress', 'photos', 'milestones', 'estado_cuenta', 'acabados', 'entrega', 'change_orders', 'messages', 'documents', 'cotizacion', 'reuniones']
+const TAB_IDS: TabId[] = ['dashboard', 'contrato', 'cronograma', 'progress', 'photos', 'milestones', 'estado_cuenta', 'acabados', 'entrega', 'change_orders', 'messages', 'documents', 'cotizacion', 'reuniones']
 
 // ─── Helpers visuales ─────────────────────────────────────────────────────────
 
@@ -948,6 +949,7 @@ export default function PortalDashboard() {
   const [statement, setStatement]           = useState<ProjectStatement | null>(null)
   const [openSelections, setOpenSelections] = useState(0)
   const [handoverStatus, setHandoverStatus] = useState<HandoverStatus | null>(null)
+  const [contractToSign, setContractToSign] = useState(false)
   const [settingsOpen, setSettingsOpen]     = useState(false)
   const [brandLogoUrl, setBrandLogoUrl]     = useState<string | null>(null)
   const [brandName,    setBrandName]        = useState('Grucore')
@@ -1073,6 +1075,14 @@ export default function PortalDashboard() {
       .catch(() => setOpenSelections(0))
   }, [project?.id])
   useEffect(() => { refreshSelections() }, [refreshSelections])
+
+  // ── Contrato pendiente de firma (aviso en el sidebar) ──────────────────────
+  useEffect(() => {
+    if (!project?.id) return
+    getContracts(project.id)
+      .then((r) => setContractToSign(r.results.some((c) => c.status === 'sent')))
+      .catch(() => setContractToSign(false))
+  }, [project?.id, activeTab === 'contrato'])
 
   // ── Estado de la entrega (aviso "Firmar" en el sidebar) ────────────────────
   useEffect(() => {
@@ -1445,6 +1455,33 @@ export default function PortalDashboard() {
               </div>
             )}
 
+            {/* Contrato */}
+            <button
+              data-tour="portal-contrato"
+              onClick={() => { setActiveTab('contrato'); setSidebarOpen(false) }}
+              title={sidebarCollapsed ? 'Contrato' : undefined}
+              className={cn(
+                'w-full flex items-center rounded-lg text-sm transition-colors text-left',
+                sidebarCollapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5',
+                activeTab === 'contrato' ? 'bg-[#FF6B35]/10 text-[#FF6B35]' : 'text-[#8A95A5] hover:text-[#F0EDE8] hover:bg-[#1F2D3A]',
+              )}
+            >
+              <span className="relative">
+                <FileSignature size={16} />
+                {sidebarCollapsed && contractToSign && (
+                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#FF6B35] border border-[#1A2530]" />
+                )}
+              </span>
+              {!sidebarCollapsed && (
+                <>
+                  <span className="flex-1">Contrato</span>
+                  {contractToSign && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#FF6B35] text-[#1A2530] font-bold flex-shrink-0">Firmar</span>
+                  )}
+                </>
+              )}
+            </button>
+
             {/* Cronograma */}
             <button
               data-tour="portal-cronograma"
@@ -1719,7 +1756,7 @@ export default function PortalDashboard() {
               <Menu size={20} />
             </button>
             <p className="flex-1 text-sm font-medium text-[#F0EDE8]" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              {({ dashboard: 'Resumen', progress: 'Bitácora', photos: 'Fotos', milestones: 'Hitos y pagos', estado_cuenta: 'Estado de cuenta', acabados: 'Acabados', cronograma: 'Cronograma', entrega: 'Entrega y garantía', change_orders: 'Órdenes de cambio', messages: 'Mensajes', documents: 'Documentos', cotizacion: 'Cotización', reuniones: 'Reuniones' } as Record<TabId, string>)[activeTab]}
+              {({ dashboard: 'Resumen', progress: 'Bitácora', photos: 'Fotos', milestones: 'Hitos y pagos', estado_cuenta: 'Estado de cuenta', acabados: 'Acabados', cronograma: 'Cronograma', contrato: 'Contrato', entrega: 'Entrega y garantía', change_orders: 'Órdenes de cambio', messages: 'Mensajes', documents: 'Documentos', cotizacion: 'Cotización', reuniones: 'Reuniones' } as Record<TabId, string>)[activeTab]}
             </p>
             {(pendingApprovals.length + pendingCOs.length > 0) && (
               <button
@@ -2724,6 +2761,11 @@ export default function PortalDashboard() {
                 {/* ── TAB: Órdenes de cambio ───────────────── */}
                 {activeTab === 'estado_cuenta' && project && (
                   <AccountStatementTab projectId={project.id} />
+                )}
+
+                {activeTab === 'contrato' && project && (
+                  <ContractTab projectId={project.id} clientName={user?.full_name}
+                               onChanged={() => setContractToSign(false)} />
                 )}
 
                 {activeTab === 'cronograma' && project && (
