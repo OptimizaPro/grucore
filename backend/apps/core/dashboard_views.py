@@ -250,6 +250,11 @@ class DashboardSummaryView(APIView):
         cos    = ChangeOrder.objects.filter(project_id__in=ids, status__in=('submitted', 'in_review'))
         subs   = Submittal.objects.filter(project_id__in=ids, status__in=('submitted', 'in_review', 'resubmit'))
         miles  = PaymentMilestone.objects.filter(project_id__in=ids, status__in=('evidence_submitted', 'awaiting_approval', 'disputed'))
+        from apps.selections.models import Selection
+        sel_overdue    = Selection.objects.filter(project_id__in=ids, status='open', due_date__lt=self.today)
+        sel_to_confirm = Selection.objects.filter(project_id__in=ids, status='selected')
+        from apps.handover.models import WarrantyClaim
+        claims_open    = WarrantyClaim.objects.filter(project_id__in=ids, status__in=('submitted', 'in_review', 'scheduled'))
 
         counts = {
             'rfis_open':              rfis.count(),
@@ -259,14 +264,21 @@ class DashboardSummaryView(APIView):
             'change_orders_pending':  cos.count(),
             'submittals_pending':     subs.count(),
             'milestones_pending':     miles.count(),
+            'selections_overdue':     sel_overdue.count(),
+            'selections_to_confirm':  sel_to_confirm.count(),
+            'warranty_open':          claims_open.count(),
             'unread_messages': Notification.objects.filter(
                 recipient=user, is_read=False,
                 notification_type=NotificationType.MESSAGE_RECEIVED,
             ).count(),
         }
         if self.can_finance:
+            from apps.financials.models import PaymentReceipt
             counts['expenses_pending'] = Expense.objects.filter(
                 Q(project_id__in=ids) | Q(project__isnull=True), status='pending',
+            ).count()
+            counts['receipts_pending'] = PaymentReceipt.objects.filter(
+                project_id__in=ids, status='pending',
             ).count()
 
         items = []
@@ -285,6 +297,22 @@ class DashboardSummaryView(APIView):
             items.append({'kind': 'punch', 'title': f'Punch #{p.number}: {p.description[:80]}',
                           'project_id': p.project_id, 'project_name': p.project.name,
                           'date': p.due_date, 'overdue': True})
+
+        for wc in claims_open.filter(status='submitted').select_related('project').order_by('-urgency', 'created_at')[:5]:
+            items.append({'kind': 'warranty', 'title': f'Garantía G-{wc.number:03d}: {wc.title}',
+                          'project_id': wc.project_id, 'project_name': wc.project.name,
+                          'date': wc.created_at.date(), 'overdue': wc.urgency == 'urgent'})
+        for sl in sel_overdue.select_related('project').order_by('due_date')[:5]:
+            items.append({'kind': 'selection', 'title': f'Acabado sin elegir: {sl.title}',
+                          'project_id': sl.project_id, 'project_name': sl.project.name,
+                          'date': sl.due_date, 'overdue': True})
+
+        if self.can_finance:
+            from apps.financials.models import PaymentReceipt
+            for r in PaymentReceipt.objects.filter(project_id__in=ids, status='pending').select_related('project').order_by('created_at')[:5]:
+                items.append({'kind': 'receipt', 'title': f'Comprobante de pago Q {r.amount_gtq:,.2f} por verificar',
+                              'project_id': r.project_id, 'project_name': r.project.name,
+                              'date': r.payment_date, 'overdue': False})
 
         items.sort(key=lambda i: (not i['overdue'], i['date'] or datetime.date.max))
         return {'counts': counts, 'items': items[:12]}

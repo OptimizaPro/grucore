@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
+/* Fondo base como variable CSS normal, FUERA de @theme: si estuviera en @theme,
+   Tailwind v4 generaría el color `text-base` (#1A2530) y la clase `text-base`
+   (tamaño 16px) pintaría el texto del mismo color que el fondo → texto invisible. */
+:root {
+  --color-base: #1A2530;
+}
+
 @theme {
   /* ─── Colores base ─────────────────────────────────────────────────────── */
-  --color-base:        #1A2530;
   --color-surface:     #1F2D3A;
   --color-surface-2:   #27384A;
   --color-bone:        #F4F1EB;

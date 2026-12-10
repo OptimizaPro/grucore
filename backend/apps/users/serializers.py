@@ -55,6 +55,7 @@ class UserSerializer(serializers.ModelSerializer):
             'id', 'email', 'first_name', 'last_name', 'full_name',
             'role', 'phone', 'avatar_url',
             'preferred_language', 'preferred_currency',
+            'email_notifications', 'weekly_digest',
             'is_active', 'created_at',
         )
         read_only_fields = ('id', 'created_at')
@@ -65,6 +66,8 @@ class UserMeSerializer(UserSerializer):
 
     class Meta(UserSerializer.Meta):
         fields = UserSerializer.Meta.fields
+        # El propio usuario no puede cambiar su rol, email ni estado.
+        read_only_fields = ('id', 'created_at', 'role', 'email', 'is_active')
 
 
 class UserCreateSerializer(serializers.ModelSerializer):

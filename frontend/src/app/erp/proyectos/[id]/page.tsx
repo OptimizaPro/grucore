@@ -11,6 +11,7 @@ import {
   MessageSquare, DollarSign, FileQuestion, ArrowUpDown, RotateCcw, Send, Check,
   BarChart3, PieChart, LayoutGrid, List,
   FileEdit, Trash2, Phone, Mail, Info, FileText, ChevronDown,
+  Palette, KeyRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -21,6 +22,9 @@ import RFIsTab from '@/components/erp/RFIsTab'
 import ChangeOrdersTab from '@/components/erp/ChangeOrdersTab'
 import ExpensesTab from '@/components/erp/ExpensesTab'
 import QuoteTab from '@/components/erp/QuoteTab'
+import PaymentReceiptsPanel from '@/components/erp/PaymentReceiptsPanel'
+import SelectionsTab from '@/components/erp/SelectionsTab'
+import HandoverTab from '@/components/erp/HandoverTab'
 import {
   getMe, getProject, getProjectProgress, updateProject,
   createProgressUpdate, createMilestone, uploadMilestoneEvidence,
@@ -577,6 +581,10 @@ const NAV = [
   { id: 'tasks',         label: 'Tareas',            Icon: CheckCircle2,  tooltip: undefined },
   // ── Secundarias (en menú "Más") ───────────────────────────────────────────
   { id: 'change_orders', label: 'Órdenes de cambio', Icon: ArrowUpDown,   tooltip: undefined },
+  { id: 'selections',    label: 'Acabados',           Icon: Palette,
+    tooltip: 'Decisiones de acabados (pisos, grifería, colores…) que el cliente elige desde su portal.' },
+  { id: 'handover',      label: 'Entrega y garantía', Icon: KeyRound,
+    tooltip: 'Recorrido final, acta de entrega firmada, solicitudes de garantía y encuesta de satisfacción.' },
   { id: 'expenses',      label: 'Gastos',             Icon: DollarSign,   tooltip: undefined },
   { id: 'rfis',          label: 'RFIs',               Icon: FileQuestion,
     tooltip: 'Preguntas formales dirigidas al equipo de diseño o al cliente para aclarar especificaciones técnicas, planos, materiales o cualquier punto ambiguo de la documentación del proyecto.' },
@@ -1843,6 +1851,12 @@ export default function ERPProjectDetail() {
           {/* ── TAB: Hitos y pagos ──────────────────────────────────────── */}
           {activeTab === 'milestones' && (
             <div className="space-y-6">
+              {project && (
+                <PaymentReceiptsPanel
+                  projectId={project.id}
+                  canReview={me?.role === 'admin' || me?.role === 'project_manager'}
+                />
+              )}
               {/* Financial summary */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
@@ -3856,6 +3870,15 @@ export default function ERPProjectDetail() {
           )}
 
           {/* ── TAB: Cotización ─────────────────────────────────────────────── */}
+          {activeTab === 'handover' && project && <HandoverTab projectId={project.id} />}
+
+          {activeTab === 'selections' && project && (
+            <SelectionsTab
+              projectId={project.id}
+              canEdit={me?.role === 'admin' || me?.role === 'project_manager' || me?.role === 'site_supervisor'}
+            />
+          )}
+
           {activeTab === 'cotizacion' && project && (
             <QuoteTab
               projectId={project.id}

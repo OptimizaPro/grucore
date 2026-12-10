@@ -33,6 +33,7 @@ QUICK_ACCESS_GROUPS = [
             {"model": "documents.Submittal",        "label": "Submittals",          "description": "Envíos de documentos",         "icon": "assignment_turned_in","key": "documents_submittal"},
             {"model": "documents.PunchItem",        "label": "Punch items",         "description": "Lista de pendientes",          "icon": "checklist",           "key": "documents_punchitem"},
             {"model": "change_orders.ChangeOrder",  "label": "Órdenes de cambio",   "description": "Cambios de alcance",           "icon": "change_circle",       "key": "change_orders_changeorder"},
+            {"model": "selections.Selection",       "label": "Acabados",            "description": "Elecciones del cliente",       "icon": "palette",             "key": "selections_selection"},
         ],
     },
 
@@ -72,6 +73,7 @@ QUICK_ACCESS_GROUPS = [
         "items": [
             {"model": "financials.Expense", "label": "Gastos",   "description": "Control de gastos",  "icon": "receipt_long", "key": "financials_expense"},
             {"model": "financials.Invoice", "label": "Facturas", "description": "Facturación emitida", "icon": "description",  "key": "financials_invoice"},
+            {"model": "financials.PaymentReceipt", "label": "Comprobantes", "description": "Pagos reportados por clientes", "icon": "price_check", "key": "financials_paymentreceipt"},
         ],
     },
 
@@ -106,6 +108,17 @@ QUICK_ACCESS_GROUPS = [
             {"model": "crm.Lead",         "label": "Leads",       "description": "Pipeline comercial",    "icon": "contacts",    "key": "crm_lead"},
             {"model": "crm.Pipeline",     "label": "Pipelines",   "description": "Pipelines de venta",    "icon": "view_kanban", "key": "crm_pipeline"},
             {"model": "crm.LeadActivity", "label": "Actividades", "description": "Actividades de leads",  "icon": "timeline",    "key": "crm_leadactivity"},
+        ],
+    },
+
+    # ── 8b. Entrega y postventa ───────────────────────────────────────────────
+    {
+        "title": "Entrega y postventa",
+        "items": [
+            {"model": "handover.Handover",       "label": "Entregas",   "description": "Actas y recorridos finales", "icon": "key",           "key": "handover_handover"},
+            {"model": "handover.WarrantyClaim",  "label": "Garantías",  "description": "Solicitudes de clientes",    "icon": "verified_user", "key": "handover_warrantyclaim"},
+            {"model": "handover.ClientFeedback", "label": "Encuestas",  "description": "Satisfacción (NPS)",         "icon": "star_rate",     "key": "handover_clientfeedback"},
+            {"model": "handover.Referral",       "label": "Referidos",  "description": "Recomendaciones de clientes","icon": "group_add",     "key": "handover_referral"},
         ],
     },
 

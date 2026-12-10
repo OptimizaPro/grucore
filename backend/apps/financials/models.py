@@ -183,3 +183,79 @@ class Invoice(models.Model):
             and self.due_date < date.today()
             and self.status not in (InvoiceStatus.PAID, InvoiceStatus.CANCELLED)
         )
+
+
+# ─── Comprobantes de pago (subidos por el cliente desde el portal) ────────────
+
+def private_storage():
+    """Storage privado (ver STORAGES['private'] en settings)."""
+    from django.core.files.storage import storages
+    return storages['private']
+
+
+def _receipt_upload_to(instance, filename):
+    import os
+    import uuid
+    ext = os.path.splitext(filename)[1].lower()[:10]
+    return f'payment_receipts/{instance.project_id}/{uuid.uuid4().hex}{ext}'
+
+
+class PaymentMethod(models.TextChoices):
+    TRANSFER = 'transfer', 'Transferencia bancaria'
+    DEPOSIT  = 'deposit',  'Depósito bancario'
+    CHECK    = 'check',    'Cheque'
+    CARD     = 'card',     'Tarjeta'
+    CASH     = 'cash',     'Efectivo'
+    OTHER    = 'other',    'Otro'
+
+
+class PaymentReceiptStatus(models.TextChoices):
+    PENDING   = 'pending',   'Pendiente de verificación'
+    CONFIRMED = 'confirmed', 'Confirmado'
+    REJECTED  = 'rejected',  'Rechazado'
+
+
+class PaymentReceipt(models.Model):
+    """Comprobante de pago que el cliente sube desde el portal y finanzas verifica."""
+    project        = models.ForeignKey(
+        'projects.Project', on_delete=models.PROTECT,
+        related_name='payment_receipts', verbose_name='Proyecto',
+    )
+    invoice        = models.ForeignKey(
+        Invoice, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='payment_receipts', verbose_name='Factura',
+    )
+    milestone      = models.ForeignKey(
+        'projects.PaymentMilestone', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='payment_receipts', verbose_name='Hito de pago',
+    )
+    amount_gtq     = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Monto (GTQ)')
+    payment_date   = models.DateField(verbose_name='Fecha de pago')
+    method         = models.CharField(max_length=20, choices=PaymentMethod.choices,
+                                      default=PaymentMethod.TRANSFER, verbose_name='Método')
+    reference      = models.CharField(max_length=120, blank=True, verbose_name='No. de referencia / boleta')
+    file           = models.FileField(upload_to=_receipt_upload_to, storage=private_storage,
+                                      max_length=255, verbose_name='Comprobante')
+    notes          = models.TextField(blank=True, verbose_name='Notas del cliente')
+    status         = models.CharField(max_length=15, choices=PaymentReceiptStatus.choices,
+                                      default=PaymentReceiptStatus.PENDING, verbose_name='Estado')
+    submitted_by   = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+        related_name='submitted_payment_receipts', verbose_name='Enviado por',
+    )
+    reviewed_by    = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='reviewed_payment_receipts', verbose_name='Revisado por',
+    )
+    reviewed_at    = models.DateTimeField(null=True, blank=True, verbose_name='Revisado el')
+    review_notes   = models.TextField(blank=True, verbose_name='Notas de revisión')
+    created_at     = models.DateTimeField(auto_now_add=True)
+    updated_at     = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name        = 'Comprobante de pago'
+        verbose_name_plural = 'Comprobantes de pago'
+        ordering            = ['-created_at']
+
+    def __str__(self):
+        return f'Comprobante Q{self.amount_gtq} — {self.project} ({self.get_status_display()})'

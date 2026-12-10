@@ -102,6 +102,15 @@ class CompanySettings(models.Model):
     linkedin    = models.URLField(blank=True, verbose_name='LinkedIn URL')
     facebook    = models.URLField(blank=True, verbose_name='Facebook URL')
 
+    # Datos para pagos (se muestran al cliente en su estado de cuenta)
+    bank_name            = models.CharField(max_length=120, blank=True, verbose_name='Banco')
+    bank_account_name    = models.CharField(max_length=200, blank=True, verbose_name='Nombre de la cuenta')
+    bank_account_number  = models.CharField(max_length=60,  blank=True, verbose_name='Número de cuenta')
+    bank_account_type    = models.CharField(max_length=60,  blank=True, verbose_name='Tipo de cuenta',
+                                            help_text='Ej: Monetaria GTQ, Ahorro USD')
+    payment_instructions = models.TextField(blank=True, verbose_name='Instrucciones de pago',
+                                            help_text='Texto libre visible al cliente (NIT para factura, pagos con cheque, etc.)')
+
     updated_at  = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -38,3 +38,62 @@ def notify_team_on_client_message(sender, instance, created, **kwargs):
             object_type='project_message',
             object_id=instance.pk,
         )
+
+
+# ─── Avisos al cliente ────────────────────────────────────────────────────────
+
+@receiver(post_save, sender=ProjectMessage)
+def notify_client_on_team_message(sender, instance, created, **kwargs):
+    """Mensaje del equipo → notificación + email al cliente (con anti-spam de 30 min)."""
+    if not created or not instance.author or instance.author.is_client:
+        return
+    from .client_notify import notify_client
+
+    preview = instance.body if len(instance.body) <= 300 else instance.body[:297] + '…'
+    notify_client(
+        instance.project,
+        title=f'Nuevo mensaje de {instance.author}',
+        intro=preview,
+        tab='messages', cta_label='Responder en el portal',
+        notification_type=NotificationType.MESSAGE_RECEIVED,
+        object_type='project_message', object_id=instance.pk, sender=instance.author,
+    )
+
+
+_CLIENT_VISIBLE_INVOICE = ('sent', 'viewed', 'overdue', 'paid')
+
+
+def _on_invoice_pre_save(sender, instance, **kwargs):
+    instance._previous_status = (
+        sender.objects.filter(pk=instance.pk).values_list('status', flat=True).first()
+        if instance.pk else None
+    )
+
+
+def _on_invoice_post_save(sender, instance, created, **kwargs):
+    """Factura pasa a 'enviada' → aviso al cliente."""
+    previous = getattr(instance, '_previous_status', None)
+    if instance.status != 'sent' or previous in _CLIENT_VISIBLE_INVOICE or not instance.project_id:
+        return
+    from .client_notify import notify_client, fmt_gtq, fmt_date
+
+    notify_client(
+        instance.project,
+        title=f'Nueva factura {instance.invoice_number}',
+        intro=f'Emitimos la factura "{instance.title}". Puedes verla junto a tu estado de cuenta en el portal.',
+        rows=[
+            ('Factura', instance.invoice_number + (f' · FEL {instance.fel_number}' if instance.fel_number else '')),
+            ('Total (IVA incl.)', fmt_gtq(instance.total_with_tax)),
+            ('Vence', fmt_date(instance.due_date)),
+        ],
+        badge='Nueva factura',
+        tab='estado_cuenta', cta_label='Ver estado de cuenta',
+        notification_type=NotificationType.INVOICE_ISSUED,
+        object_type='invoice', object_id=instance.pk,
+    )
+
+
+from django.db.models.signals import pre_save  # noqa: E402
+
+pre_save.connect(_on_invoice_pre_save, sender='financials.Invoice', dispatch_uid='invoice_prev_status')
+post_save.connect(_on_invoice_post_save, sender='financials.Invoice', dispatch_uid='invoice_notify_client')

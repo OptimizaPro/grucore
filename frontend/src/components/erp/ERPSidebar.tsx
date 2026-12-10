@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { logoutERP, getMessageInbox, type User as UserType } from '@/lib/api'
 import { getCompanySettings } from '@/lib/company-settings'
+import { canAccessPage, getRoleFromCookie } from '@/lib/erp-access'
 import ERPAvatar from './ERPAvatar'
 import ERPSettingsModal from './ERPSettingsModal'
 
@@ -92,6 +93,15 @@ export default function ERPSidebar({ currentPage, userName, userInitials, userAv
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [unreadMessages, setUnreadMessages] = useState(0)
+  const [role, setRole] = useState<string | null>(null)
+  useEffect(() => { setRole(getRoleFromCookie()) }, [])
+
+  // Solo las secciones que el rol puede usar (el backend aplica la misma matriz)
+  const navItems = NAV_ITEMS
+    .map((item) => item.kind === 'group'
+      ? { ...item, children: item.children.filter((c) => canAccessPage(role, c.page)) }
+      : item)
+    .filter((item) => item.kind === 'group' ? item.children.length > 0 : canAccessPage(role, item.page))
   // Groups open by default if current page is inside them
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const item = NAV_ITEMS.find(i => i.kind === 'group' && (i as any).pages.includes(currentPage))
@@ -184,7 +194,7 @@ export default function ERPSidebar({ currentPage, userName, userInitials, userAv
 
         {/* Nav */}
         <nav data-tour="erp-nav" className={cn('flex-1 py-4 space-y-1 overflow-y-auto', collapsed ? 'px-1.5' : 'px-3')}>
-          {NAV_ITEMS.map(item => {
+          {navItems.map(item => {
             if (item.kind === 'link') {
               return (
                 <a

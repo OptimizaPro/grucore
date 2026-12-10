@@ -18,6 +18,9 @@ class CompanySettingsAdmin(ModelAdmin):
         ('Redes sociales', {
             'fields': ('whatsapp', 'instagram', 'linkedin', 'facebook'),
         }),
+        ('Datos para pagos (portal de cliente)', {
+            'fields': (('bank_name', 'bank_account_type'), ('bank_account_name', 'bank_account_number'), 'payment_instructions'),
+        }),
         ('Auditoría', {
             'fields': ('updated_at',),
             'classes': ('collapse',),

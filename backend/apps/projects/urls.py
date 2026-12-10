@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from .timeline import ProjectTimelineView
 from .views import ProjectTaskListCreateView, ProjectTaskDetailView, ProjectContactListCreateView, ProjectContactDetailView, upload_contact_avatar, upload_client_avatar, ProjectNoteListCreateView, ProjectNoteDetailView, QuoteListCreateView, QuoteDetailView, QuoteSendView, QuoteApproveView, QuoteRequestChangesView, QuoteRejectView, QuoteTemplateListCreateView, QuoteTemplateDetailView, QuotePDFView
 
 urlpatterns = [
@@ -11,6 +12,7 @@ urlpatterns = [
     # Proyectos
     path('',                           views.ProjectListCreateView.as_view(), name='project-list'),
     path('<int:pk>/',                  views.ProjectDetailView.as_view(),     name='project-detail'),
+    path('<int:project_pk>/timeline/', ProjectTimelineView.as_view(),     name='project-timeline'),
     path('<int:project_pk>/cover/',    views.upload_project_cover,            name='project-cover'),
     path('<int:pk>/archive/',          views.ProjectArchiveView.as_view(),    name='project-archive'),
 

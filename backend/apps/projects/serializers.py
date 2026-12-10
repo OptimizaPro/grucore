@@ -180,12 +180,22 @@ class ProjectDetailSerializer(ProjectListSerializer):
     phases     = PhaseSerializer(many=True, read_only=True)
     client     = ClientSerializer(read_only=True)
     milestones = PaymentMilestoneSerializer(many=True, read_only=True)
+    adjusted_end = serializers.SerializerMethodField()
 
     class Meta(ProjectListSerializer.Meta):
         fields = ProjectListSerializer.Meta.fields + (
             'description', 'address', 'city', 'department',
-            'exchange_rate_snapshot', 'phases', 'milestones', 'client',
+            'exchange_rate_snapshot', 'phases', 'milestones', 'client', 'adjusted_end',
         )
+
+    def get_adjusted_end(self, obj):
+        """Entrega estimada + días de las órdenes de cambio aprobadas (igual que el cronograma)."""
+        if not obj.estimated_end:
+            return None
+        from datetime import timedelta
+        from django.db.models import Sum
+        days = obj.change_orders.filter(status='approved').aggregate(d=Sum('schedule_days_impact'))['d'] or 0
+        return obj.estimated_end + timedelta(days=days)
 
 
 

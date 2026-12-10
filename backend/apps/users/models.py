@@ -59,6 +59,16 @@ class User(AbstractUser):
         default=Currency.GTQ,
         verbose_name='Moneda preferida',
     )
+    email_notifications = models.BooleanField(
+        default=True,
+        verbose_name='Recibir avisos por email',
+        help_text='Avisos inmediatos cuando hay algo que requiere acción (firmas, facturas, mensajes).',
+    )
+    weekly_digest = models.BooleanField(
+        default=True,
+        verbose_name='Recibir resumen semanal',
+        help_text='Resumen de avance, fotos y próximos pagos cada lunes.',
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
