@@ -571,6 +571,7 @@ BACKEND_PUBLIC_URL = env('BACKEND_PUBLIC_URL', default='http://localhost:8000')
 
 # ─── Admin de Django (herramienta técnica; el uso diario es en el ERP) ────────
 ADMIN_ENABLED      = env.bool('ADMIN_ENABLED', default=True)
+ADMIN_HOST         = env('ADMIN_HOST', default='').strip().lower()   # p. ej. djamasy.grucore.com
 ADMIN_ALLOWED_IPS  = [ip.strip() for ip in env('ADMIN_ALLOWED_IPS', default='').split(',') if ip.strip()]
 ADMIN_STAFF_GROUPS = [g.strip() for g in env('ADMIN_STAFF_GROUPS', default='CMS Manager').split(',') if g.strip()]
 REVALIDATE_SECRET  = env('REVALIDATE_SECRET',  default='')

@@ -4,12 +4,14 @@ Endurecimiento del admin de Django (/djamasy/) y de la documentación del API.
 El uso diario se hace en el ERP; el admin queda como herramienta técnica:
 - Solo superusuarios, o personal (is_staff) de los grupos ADMIN_STAFF_GROUPS
   (por defecto "CMS Manager", que gestiona el contenido web).
+- ADMIN_HOST=djamasy.grucore.com → el admin solo responde en ese dominio (404 en los
+  demás) y ese dominio solo sirve el admin y sus estáticos (sin API ni web).
 - ADMIN_ENABLED=false            → el admin responde 404.
 - ADMIN_ALLOWED_IPS=ip1,ip2       → solo esas IPs; el resto recibe 404.
 - /api/schema/, /api/docs/, /api/redoc/ → solo superusuarios (sesión del admin).
 """
 from django.conf import settings
-from django.http import Http404
+from django.http import Http404, HttpResponseRedirect
 from rest_framework.permissions import BasePermission
 
 ADMIN_PREFIX = '/djamasy/'
@@ -39,6 +41,17 @@ class AdminGateMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        admin_host = (getattr(settings, 'ADMIN_HOST', '') or '').lower()
+        if admin_host:
+            host = request.get_host().split(':')[0].lower()
+            if host == admin_host:
+                if request.path == '/':
+                    return HttpResponseRedirect(ADMIN_PREFIX)
+                static_url = getattr(settings, 'STATIC_URL', '/static/') or '/static/'
+                if not (request.path.startswith(ADMIN_PREFIX) or request.path.startswith(static_url)):
+                    raise Http404  # el dominio del admin no sirve el API ni nada más
+            elif request.path.startswith(ADMIN_PREFIX):
+                raise Http404      # el admin no responde en api.grucore.com ni en la URL de Railway
         if request.path.startswith(ADMIN_PREFIX):
             if not getattr(settings, 'ADMIN_ENABLED', True):
                 raise Http404
