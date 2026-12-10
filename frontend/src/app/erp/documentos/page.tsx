@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import {
   Menu, FolderOpen, Plus, X, Loader2, AlertCircle, ExternalLink,
   FileText, FileCheck, CheckCircle2, Circle, Clock, XCircle,
-  Archive, Trash2, Search, ChevronDown, MapPin, User, Eye, EyeOff,
+  Archive, Trash2, Search, ChevronDown, MapPin, User, Eye, EyeOff, Upload, Link2, Paperclip,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -125,6 +125,9 @@ export default function ERPDocumentosPage() {
   const [dTitle, setDTitle]   = useState('')
   const [dType, setDType]     = useState<DocumentType>('other')
   const [dFileUrl, setDFileUrl] = useState('')
+  const [dMode, setDMode]       = useState<'upload' | 'link'>('upload')
+  const [dFile, setDFile]       = useState<File | null>(null)
+  const [replacingId, setReplacingId] = useState<number | null>(null)
   const [dFileName, setDFileName] = useState('')
   const [dDesc, setDDesc]     = useState('')
   const [dVersion, setDVersion] = useState('1.0')
@@ -219,16 +222,32 @@ export default function ERPDocumentosPage() {
     if (!selectedPid) return
     setDocFormLoading(true); setDocFormError('')
     try {
+      if (dMode === 'upload' && !dFile) { setDocFormError('Selecciona el archivo a subir.'); return }
       const doc = await createDocument(selectedPid, {
-        title: dTitle, document_type: dType, file_url: dFileUrl,
-        file_name: dFileName || dTitle, description: dDesc, version: dVersion,
+        title: dTitle, document_type: dType,
+        ...(dMode === 'upload' ? { file: dFile } : { file_url: dFileUrl, file_name: dFileName || dTitle }),
+        description: dDesc, version: dVersion,
         visible_to_client: dVisibleToClient,
       })
       setDocs(prev => [doc, ...prev])
-      setShowDocForm(false); setDTitle(''); setDType('other'); setDFileUrl(''); setDFileName(''); setDDesc(''); setDVersion('1.0'); setDVisibleToClient(false)
+      setShowDocForm(false); setDTitle(''); setDType('other'); setDFileUrl(''); setDFileName(''); setDDesc(''); setDVersion('1.0'); setDVisibleToClient(false); setDFile(null); setDMode('upload')
       toast.success('Documento creado')
     } catch (e: any) { setDocFormError(e.message) }
     finally { setDocFormLoading(false) }
+  }
+
+  /** Sube un archivo nuevo para un documento existente (incrementa la versión). */
+  async function handleReplaceFile(doc: ProjectDocument, file: File) {
+    if (!selectedPid) return
+    setReplacingId(doc.id)
+    try {
+      const updated = await updateDocument(selectedPid, doc.id, { file, version: (Number(doc.version) || 1) + 1 } as any)
+      setDocs(prev => prev.map(d => d.id === doc.id ? updated : d))
+      toast.success(`Archivo reemplazado · versión ${updated.version}`)
+    } catch (e: any) {
+      const data = e?.data as Record<string, string[]> | undefined
+      toast.error((data && Object.values(data).flat()[0]) || e.message || 'No se pudo subir el archivo')
+    } finally { setReplacingId(null) }
   }
 
   async function handleArchiveDoc(doc: ProjectDocument) {
@@ -483,9 +502,9 @@ export default function ERPDocumentosPage() {
                             <p className="text-sm font-semibold text-[#F0EDE8] mt-1" style={{ fontFamily: 'Montserrat, sans-serif' }}>{doc.title}</p>
                             {doc.description && <p className="text-xs text-[#8A95A5] mt-0.5 truncate">{doc.description}</p>}
                             <div className="flex items-center gap-3 mt-1.5">
-                              <span className="text-[10px] text-[#4A5568]">{doc.file_name}</span>
-                              {doc.uploaded_by_name && <span className="text-[10px] text-[#4A5568]">{doc.uploaded_by_name}</span>}
-                              <span className="text-[10px] text-[#4A5568]">{new Date(doc.created_at).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                              <span className="text-[10px] text-[#8A95A5]">{doc.file_name}</span>
+                              {doc.uploaded_by_name && <span className="text-[10px] text-[#8A95A5]">{doc.uploaded_by_name}</span>}
+                              <span className="text-[10px] text-[#8A95A5]">{new Date(doc.created_at).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                             </div>
                           </div>
                           <div className="flex items-center gap-1 flex-shrink-0">
@@ -497,6 +516,13 @@ export default function ERPDocumentosPage() {
                             )}
                             {isAdmin && (
                               <>
+                                <label className="p-1.5 rounded-md text-[#8A95A5] hover:text-[#FF6B35] hover:bg-[#FF6B35]/10 transition-colors cursor-pointer"
+                                  title="Reemplazar archivo (nueva versión)">
+                                  {replacingId === doc.id ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                                  <input type="file" className="hidden" disabled={replacingId === doc.id}
+                                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.dwg,.dxf"
+                                    onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleReplaceFile(doc, f) }} />
+                                </label>
                                 <button
                                   onClick={async () => {
                                     const updated = await updateDocument(selectedPid!, doc.id, { visible_to_client: !doc.visible_to_client })
@@ -726,14 +752,56 @@ export default function ERPDocumentosPage() {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>URL del archivo <span className="text-[#FF6B35]">*</span></label>
-                  <input form="doc-form" required type="url" value={dFileUrl} onChange={e => setDFileUrl(e.target.value)} className={inputCls} placeholder="https://drive.google.com/…" />
+              </div>
+              {/* Archivo: subir o enlace externo */}
+              <div>
+                <div className="flex gap-1 p-1 rounded-lg bg-[#131D28] border border-[#27384A] mb-3 w-fit">
+                  {([['upload', 'Subir archivo', Upload], ['link', 'Enlace externo', Link2]] as const).map(([m, label, Icon]) => (
+                    <button key={m} type="button" onClick={() => setDMode(m)}
+                      className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs transition-colors',
+                        dMode === m ? 'bg-[#FF6B35] text-[#131D28] font-semibold' : 'text-[#8A95A5] hover:text-[#F0EDE8]')}>
+                      <Icon size={12} /> {label}
+                    </button>
+                  ))}
                 </div>
-                <div>
-                  <label className={labelCls}>Nombre del archivo</label>
-                  <input form="doc-form" type="text" value={dFileName} onChange={e => setDFileName(e.target.value)} className={inputCls} placeholder="plano-estructural-n1.pdf" />
-                </div>
+                {dMode === 'upload' ? (
+                  <label
+                    className={cn('flex items-center gap-3 w-full px-4 py-5 rounded-lg border border-dashed cursor-pointer transition-colors',
+                      dFile ? 'border-[#4A9E6B]/50 bg-[#4A9E6B]/5' : 'border-[#3D5166] hover:border-[#FF6B35]/50')}
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={e => {
+                      e.preventDefault()
+                      const f = e.dataTransfer.files?.[0]
+                      if (f) { setDFile(f); if (!dTitle) setDTitle(f.name.replace(/\.[^.]+$/, '')) }
+                    }}
+                  >
+                    <input type="file" className="hidden"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.dwg,.dxf"
+                      onChange={e => {
+                        const f = e.target.files?.[0] ?? null
+                        setDFile(f)
+                        if (f && !dTitle) setDTitle(f.name.replace(/\.[^.]+$/, ''))
+                      }} />
+                    {dFile ? <Paperclip size={18} className="text-[#4A9E6B] flex-shrink-0" /> : <Upload size={18} className="text-[#8A95A5] flex-shrink-0" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-[#F0EDE8] truncate">{dFile ? dFile.name : 'Arrastra el archivo o haz clic para elegirlo'}</p>
+                      <p className="text-[11px] text-[#8A95A5]">
+                        {dFile ? (dFile.size < 1024 * 1024 ? `${Math.max(1, Math.round(dFile.size / 1024))} KB` : `${(dFile.size / 1024 / 1024).toFixed(1)} MB`) : 'PDF, imagen, Word, Excel o plano DWG/DXF · máx. 25 MB · almacenamiento privado'}
+                      </p>
+                    </div>
+                  </label>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className={labelCls}>URL del archivo <span className="text-[#FF6B35]">*</span></label>
+                      <input form="doc-form" required type="url" value={dFileUrl} onChange={e => setDFileUrl(e.target.value)} className={inputCls} placeholder="https://drive.google.com/…" />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Nombre del archivo</label>
+                      <input form="doc-form" type="text" value={dFileName} onChange={e => setDFileName(e.target.value)} className={inputCls} placeholder="plano-estructural-n1.pdf" />
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

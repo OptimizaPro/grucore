@@ -1,5 +1,6 @@
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework import generics, permissions, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -35,6 +36,7 @@ def _get_project_or_403(project_pk, user):
 class DocumentListCreateView(generics.ListCreateAPIView):
     serializer_class   = DocumentSerializer
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes     = [MultiPartParser, FormParser, JSONParser]
     filter_backends    = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields   = ['document_type', 'is_archived', 'visible_to_client']
     search_fields      = ['title', 'description', 'file_name']
@@ -57,6 +59,7 @@ class DocumentListCreateView(generics.ListCreateAPIView):
 class DocumentDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class   = DocumentSerializer
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes     = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         _get_project_or_403(self.kwargs['project_pk'], self.request.user)

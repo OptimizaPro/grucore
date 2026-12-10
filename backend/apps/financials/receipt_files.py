@@ -49,6 +49,7 @@ def serve_receipt_file(request, project_pk, pk):
                             filename=f'comprobante-{receipt.pk}{os.path.splitext(name)[1]}')
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'
-    response['Content-Security-Policy'] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+    # Sin CSP 'sandbox': Chrome bloquea su visor de PDF en contextos con sandbox.
+    # Solo se aceptan PDF e imágenes y el Content-Type lo fija el servidor (+ nosniff).
     response['Referrer-Policy'] = 'no-referrer'
     return response
