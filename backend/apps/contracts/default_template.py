@@ -3,7 +3,7 @@ Plantilla inicial del contrato de obra.
 
 BORRADOR PENDIENTE DE REVISIÓN LEGAL: texto genérico redactado como punto de
 partida. Debe revisarlo y adaptarlo un abogado colegiado en Guatemala antes de
-usarlo con clientes. Se edita desde Admin → Plantillas de contrato.
+usarlo con clientes. Se edita en ERP → Configuración de empresa → Plantilla de contrato.
 
 Sintaxis:
   - "## Título" → encabezado de cláusula.

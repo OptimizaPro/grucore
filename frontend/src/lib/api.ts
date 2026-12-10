@@ -954,6 +954,85 @@ export function submitReferral(
   return apiFetch(`${hBase(projectId)}/referrals/`, { method: 'POST', body: JSON.stringify(data) })
 }
 
+// ─── Configuración de empresa: datos legales y bancarios (solo admin) ────────
+
+export interface CompanyLegal {
+  legal_name: string
+  tax_id: string
+  legal_address: string
+  legal_rep_name: string
+  legal_rep_title: string
+  bank_name: string
+  bank_account_type: string
+  bank_account_name: string
+  bank_account_number: string
+  payment_instructions: string
+  updated_at?: string
+}
+
+export function getCompanyLegal(): Promise<CompanyLegal> {
+  return apiFetch<CompanyLegal>('/api/settings/company/legal/')
+}
+
+export function updateCompanyLegal(data: Partial<CompanyLegal>): Promise<CompanyLegal> {
+  return apiFetch<CompanyLegal>('/api/settings/company/legal/', { method: 'PATCH', body: JSON.stringify(data) })
+}
+
+// ─── Plantilla de contrato (ERP → Configuración de empresa) ──────────────────
+
+export interface ContractTemplateData {
+  id: number
+  name: string
+  body: string
+  legal_status: 'pending' | 'approved'
+  legal_status_display: string
+  legal_notes: string
+  legal_approved_by: string | null
+  legal_approved_at: string | null
+  updated_by: string | null
+  updated_at: string
+  contracts_count: number
+  available_fields: string
+  can_edit: boolean
+  approval_reset?: boolean
+}
+
+export function getContractTemplate(): Promise<ContractTemplateData> {
+  return apiFetch<ContractTemplateData>('/api/contracts/template/')
+}
+
+export function updateContractTemplate(data: Partial<Pick<ContractTemplateData, 'name' | 'body' | 'legal_notes'>>): Promise<ContractTemplateData> {
+  return apiFetch<ContractTemplateData>('/api/contracts/template/', { method: 'PATCH', body: JSON.stringify(data) })
+}
+
+export function reviewContractTemplate(action: 'approve' | 'revoke', notes: string): Promise<ContractTemplateData> {
+  return apiFetch<ContractTemplateData>(`/api/contracts/template/${action}/`, { method: 'POST', body: JSON.stringify({ notes }) })
+}
+
+/** Abre el PDF de vista previa (texto sin guardar incluido). Ventana abierta en el gesto del usuario. */
+export async function previewContractTemplate(body?: string, projectId?: number): Promise<void> {
+  const win = typeof window !== 'undefined' ? window.open('', '_blank') : null
+  try {
+    const token = getAccessToken() ?? (await refreshAccessToken())
+    const res = await fetch(`${API_URL}/api/contracts/template/preview/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ body, project: projectId }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      throw new Error((err as any).detail ?? 'No se pudo generar la vista previa')
+    }
+    const url = URL.createObjectURL(await res.blob())
+    if (win) { win.opener = null; win.location.href = url }
+    else { const a = document.createElement('a'); a.href = url; a.download = 'vista-previa-contrato.pdf'; a.click() }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e) {
+    win?.close()
+    throw e
+  }
+}
+
 // ─── Contratos ────────────────────────────────────────────────────────────────
 
 export type ContractStatus = 'draft' | 'sent' | 'signed' | 'superseded' | 'cancelled'

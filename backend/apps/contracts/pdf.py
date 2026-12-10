@@ -110,7 +110,7 @@ def build_pdf(contract) -> bytes:
         banner = Table([[Paragraph(
             '<b>BORRADOR PENDIENTE DE REVISIÓN LEGAL.</b> Este texto es un modelo genérico que aún no ha sido '
             'revisado por un abogado. No debe usarse con clientes hasta que la plantilla se marque como '
-            'aprobada en Admin → Plantillas de contrato.', st['warn'])]], colWidths=[17.1 * cm])
+            'aprobada en ERP → Configuración de empresa → Plantilla de contrato.', st['warn'])]], colWidths=[17.1 * cm])
         banner.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#FFF4EF')),
                                     ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#FFD3C0')),
                                     ('TOPPADDING', (0, 0), (-1, -1), 7), ('BOTTOMPADDING', (0, 0), (-1, -1), 7)]))

@@ -16,8 +16,13 @@ class ContractTemplate(models.Model):
                                     help_text='"## Título" = cláusula · {{grupo.campo}} = dato · {{tabla_pagos}} = tabla de hitos.')
     legal_status = models.CharField(max_length=15, choices=LegalReviewStatus.choices,
                                     default=LegalReviewStatus.PENDING, verbose_name='Revisión legal',
-                                    help_text='Mientras esté pendiente, los PDFs llevan la marca "BORRADOR — PENDIENTE DE REVISIÓN LEGAL".')
+                                    help_text='Mientras esté pendiente, los PDFs llevan la marca "BORRADOR — PENDIENTE DE REVISIÓN LEGAL". Se gestiona en ERP → Configuración de empresa.')
     legal_notes  = models.TextField(blank=True, verbose_name='Notas de la revisión legal')
+    legal_approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                          related_name='+', verbose_name='Aprobada por')
+    legal_approved_at = models.DateTimeField(null=True, blank=True, verbose_name='Aprobada el')
+    updated_by   = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name='Última edición por')
     is_default   = models.BooleanField(default=True, verbose_name='Plantilla por defecto')
     created_at   = models.DateTimeField(auto_now_add=True)
     updated_at   = models.DateTimeField(auto_now=True)

@@ -24,6 +24,7 @@ api_v1_patterns = [
     path('projects/', include('apps.selections.urls')),
     path('projects/', include('apps.handover.urls')),
     path('projects/', include('apps.contracts.urls')),
+    path('contracts/', include('apps.contracts.template_urls')),
     path('', include('apps.communications.urls')),        # /api/notifications/ paths
     path('inventory/',      include('apps.inventory.urls')),
     path('suppliers/',      include('apps.suppliers.urls')),

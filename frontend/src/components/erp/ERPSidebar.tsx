@@ -10,7 +10,7 @@ import { canAccessPage, getRoleFromCookie } from '@/lib/erp-access'
 import ERPAvatar from './ERPAvatar'
 import ERPSettingsModal from './ERPSettingsModal'
 
-type ERPPage = 'dashboard' | 'proyectos' | 'clients' | 'team' | 'inventory' | 'suppliers' | 'documentos' | 'bitacora' | 'presupuesto' | 'galeria' | 'tareas' | 'trabajadores' | 'crm' | 'crm_config' | 'compras' | 'finanzas' | 'activos' | 'subcontratistas' | 'tesoreria' | 'design_studio' | 'calendario' | 'agendamiento' | 'mensajes'
+type ERPPage = 'dashboard' | 'proyectos' | 'configuracion' | 'clients' | 'team' | 'inventory' | 'suppliers' | 'documentos' | 'bitacora' | 'presupuesto' | 'galeria' | 'tareas' | 'trabajadores' | 'crm' | 'crm_config' | 'compras' | 'finanzas' | 'activos' | 'subcontratistas' | 'tesoreria' | 'design_studio' | 'calendario' | 'agendamiento' | 'mensajes'
 
 interface Props {
   currentPage: ERPPage
@@ -86,6 +86,7 @@ const NAV_ITEMS: NavItem[] = [
       { page: 'tesoreria',        label: 'Tesorería',        href: '/erp/tesoreria',        Icon: Landmark     },
     ],
   },
+  { kind: 'link',  page: 'configuracion', label: 'Configuración de empresa', Icon: Building2, href: '/erp/configuracion' },
 ]
 
 export default function ERPSidebar({ currentPage, userName, userInitials, userAvatarUrl, open, onToggle, onUserUpdate }: Props) {

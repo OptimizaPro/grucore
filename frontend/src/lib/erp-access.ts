@@ -37,6 +37,7 @@ export const PAGE_ROLES: Record<string, ERPRole[]> = {
   finanzas:        FULL,
   activos:         FULL,
   tesoreria:       FULL,
+  configuracion:   ['admin'],
 }
 
 /** Rol guardado en la cookie que también usa el middleware de Next. */
